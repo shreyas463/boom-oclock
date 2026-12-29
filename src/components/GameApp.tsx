@@ -216,7 +216,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
               if (!closed && data.version) applySnap(data);
             })
             .catch(() => undefined);
-        }, 1000);
+        }, 8000);
       })
       .catch((err: Error) => setError(err.message));
 
@@ -293,6 +293,12 @@ export function GameApp({ boardKey }: { boardKey: string }) {
   }, [snap, sound]);
 
   const remaining = snap ? Math.max(0, snap.phaseEndsAt - (now + offset.current)) : 0;
+  const shownCharges = (() => {
+    if (!snap?.you) return 0;
+    if (snap.you.charges >= snap.you.maxCharges) return snap.you.charges;
+    if (now + offset.current >= snap.you.nextChargeAt) return Math.min(snap.you.maxCharges, snap.you.charges + 1);
+    return snap.you.charges;
+  })();
   const clock = useMemo(() => {
     const s = Math.ceil(remaining / 1000);
     const m = Math.floor(s / 60);
@@ -456,9 +462,9 @@ export function GameApp({ boardKey }: { boardKey: string }) {
           ) : null}
         </section>
         <aside className="dock">
-          <div className="charges" aria-label={`${snap.you?.charges ?? 0} charges left`}>
+          <div className="charges" aria-label={`${shownCharges} charges left`}>
             {Array.from({ length: snap.you?.maxCharges ?? 5 }).map((_, i) => (
-              <span key={i} className={`pip ${i < (snap.you?.charges ?? 0) ? "on" : ""}`} />
+              <span key={i} className={`pip ${i < shownCharges ? "on" : ""}`} />
             ))}
             <span className="meta">CHARGES</span>
             <button
