@@ -495,10 +495,19 @@ export function GameApp({ boardKey }: { boardKey: string }) {
               const info = snap.teams.find((t) => t.code === s.team);
               return (
                 <div className="chip" key={s.team}>
+                  <span className="swatch" style={{ background: info?.color ?? "#ccc" }} />
                   {info?.flag} {info?.bot ? info.name : s.team} {s.tiles}
                 </div>
               );
             })}
+          </div>
+          <div className="legend" aria-label="Team colors">
+            {snap.teams.map((team) => (
+              <div className="legend-item" key={team.code}>
+                <span className="swatch" style={{ background: team.color }} />
+                {team.flag} {team.bot ? team.name : team.code}
+              </div>
+            ))}
           </div>
           <div className="meta">Drag to pan · pinch or scroll to zoom · tap an empty tile or your own color</div>
           <details>

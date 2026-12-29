@@ -110,17 +110,19 @@ const RAW: Array<[string, string, string]> = [
   ["ZW", "Zimbabwe", "🇿🇼"],
 ];
 
-const PALETTE = [
+export const TEAM_PALETTE = [
   "#FF4D2E", "#FFB703", "#3DDC97", "#4CC9F0", "#F72585", "#B8F24A",
   "#FF7A18", "#7B61FF", "#00F5D4", "#FF006E", "#FEE440", "#00BBF9",
   "#F15BB5", "#9B5DE5", "#00F5A0", "#FF9F1C", "#2EC4B6", "#E71D36",
   "#A0C4FF", "#FDFFB6", "#CAFFBF", "#FFD6A5", "#BDB2FF", "#FFC6FF",
+  "#FF595E", "#8AC926", "#1982C4", "#6A4C93", "#F4A261", "#2A9D8F",
+  "#E9C46A", "#E76F51", "#90BE6D", "#577590", "#F94144", "#43AA8B",
 ];
 
 function colorFor(code: string): string {
   let h = 0;
   for (let i = 0; i < code.length; i++) h = (h * 33 + code.charCodeAt(i)) >>> 0;
-  return PALETTE[h % PALETTE.length];
+  return TEAM_PALETTE[h % TEAM_PALETTE.length];
 }
 
 export const COUNTRIES: Country[] = RAW.map(([code, name, flag]) => ({

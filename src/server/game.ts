@@ -9,7 +9,7 @@ import {
   PUBLIC_BOARD_ID,
   RESULTS_MS,
 } from "../game/constants";
-import { countryByCode } from "../game/countries";
+import { countryByCode, TEAM_PALETTE } from "../game/countries";
 import {
   canPlace,
   cloneBoard,
@@ -143,8 +143,21 @@ function teamInfo(code: string): TeamInfo {
   return { code, name: code, flag: "🏳️", color: "#cccccc" };
 }
 
+function uniqueColor(live: LiveBoard, preferred: string): string {
+  const used = new Set(live.teams.map((team) => team.color.toLowerCase()));
+  if (!used.has(preferred.toLowerCase())) return preferred;
+  for (const color of TEAM_PALETTE) {
+    if (!used.has(color.toLowerCase())) return color;
+  }
+  const hue = (live.teams.length * 47) % 360;
+  return `hsl(${hue} 85% 58%)`;
+}
+
 function ensureTeam(live: LiveBoard, code: string): void {
-  if (!live.teams.some((t) => t.code === code)) live.teams.push(teamInfo(code));
+  if (live.teams.some((t) => t.code === code)) return;
+  const info = teamInfo(code);
+  info.color = uniqueColor(live, info.color);
+  live.teams.push(info);
 }
 
 function regen(player: PlayerRow, t: number): void {
