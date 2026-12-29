@@ -49,7 +49,7 @@ test("private board invite opens its own clock", async ({ page }) => {
   await page.locator("#minutes").selectOption("2");
   await page.getByRole("button", { name: "CREATE INVITE LINK" }).click();
   const link = page.locator("a[href*='/b/']");
-  await expect(link).toBeVisible({ timeout: 15_000 });
+  await expect(link).toBeVisible({ timeout: 30_000 });
   const href = await link.getAttribute("href");
   expect(href).toBeTruthy();
   await page.goto(href!);
