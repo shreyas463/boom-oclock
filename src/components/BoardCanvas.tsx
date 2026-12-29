@@ -114,9 +114,17 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
     });
     ro.observe(parent);
 
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const factor = event.deltaY > 0 ? 0.92 : 1.08;
+      view.current.scale = Math.min(42, Math.max(6, view.current.scale * factor));
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      canvas.removeEventListener("wheel", onWheel);
     };
   }, [size]);
 
@@ -188,11 +196,6 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
       }}
       onPointerCancel={(e) => {
         pointers.current.delete(e.pointerId);
-      }}
-      onWheel={(e) => {
-        e.preventDefault();
-        const factor = e.deltaY > 0 ? 0.92 : 1.08;
-        view.current.scale = Math.min(42, Math.max(6, view.current.scale * factor));
       }}
     />
   );
