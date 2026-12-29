@@ -92,6 +92,7 @@ type LiveBoard = {
   pendingBroadcast: boolean;
   sharedJson: string | null;
   sharedJsonVersion: number;
+  knownPlayers: Set<string>;
 };
 
 type Hub = {
@@ -348,6 +349,7 @@ function freshLive(id: string, kind: "public" | "private", roundMs: number, invi
     pendingBroadcast: false,
     sharedJson: null,
     sharedJsonVersion: 0,
+    knownPlayers: new Set(),
   };
 }
 
@@ -393,6 +395,7 @@ async function loadBoard(id: string): Promise<LiveBoard | null> {
       chargeAt: Number(p.charge_at),
       lastSeen: Number(p.last_seen),
     });
+    live.knownPlayers.add(p.id);
   }
   live.dirty = false;
   return live;
@@ -714,7 +717,7 @@ export async function joinBoard(opts: {
   await advance(live);
   const t = now();
   let existing = live.players.get(opts.playerId);
-  if (!existing) {
+  if (!existing && live.knownPlayers.has(opts.playerId)) {
     const saved = await sql<{
       country: string;
       charges: number;
@@ -750,7 +753,10 @@ export async function joinBoard(opts: {
   }
   ensureTeam(live, country.code);
   const joined = live.players.get(opts.playerId);
-  if (joined) queuePlayer(live, joined);
+  if (joined) {
+    live.knownPlayers.add(joined.id);
+    queuePlayer(live, joined);
+  }
   schedulePersist(live);
   broadcast(live);
   return snapshot(live, opts.playerId);
