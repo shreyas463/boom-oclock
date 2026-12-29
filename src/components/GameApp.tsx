@@ -549,19 +549,33 @@ export function GameApp({ boardKey }: { boardKey: string }) {
       {showResults ? (
         <div className="overlay" role="dialog" aria-labelledby="results-title">
           <div className="sheet">
-            <div className="kicker">ROUND {snap.roundNumber}</div>
-            <h2 id="results-title" className="display">{winner ? `${winner.flag} ${winner.name}` : "NO WINNER"} TAKES IT</h2>
+            <div className="kicker">ROUND {snap.roundNumber} · DETONATION COMPLETE</div>
+            <h2 id="results-title" className="display">{winner ? `${winner.flag} ${winner.name}` : "NO WINNER"} TAKES THE BOARD</h2>
+            <p className="nextstep">Next board in {clock}. Stay here — charges refill and the map clears.</p>
             <div className="statgrid">
               <div className="stat"><span className="meta">TILES FLIPPED</span><b>{snap.result?.tilesFlipped}</b></div>
               <div className="stat"><span className="meta">BIGGEST CHAIN</span><b>{snap.result?.biggestChain}</b></div>
               <div className="stat"><span className="meta">YOUR CHARGES</span><b>{snap.result?.you?.chargesPlaced ?? 0}</b></div>
-              <div className="stat"><span className="meta">TILES YOU HELPED FLIP</span><b>{snap.result?.you?.tilesHelped ?? 0}</b></div>
               <div className="stat"><span className="meta">YOUR LONGEST CHAIN</span><b>{snap.result?.you?.longestChain ?? 0}</b></div>
+            </div>
+            <div className="stat wide"><span className="meta">TILES YOU HELPED FLIP</span><b>{snap.result?.you?.tilesHelped ?? 0}</b></div>
+            <div className="legend" aria-label="Country colors">
+              {snap.teams.map((team) => (
+                <div className="legend-item" key={team.code}>
+                  <span className="swatch" style={{ background: team.color }} />
+                  {team.flag} {team.bot ? `${team.name} · BOT` : team.name}
+                </div>
+              ))}
             </div>
             <ol>
               {snap.result?.standings.slice(0, 6).map((s) => {
                 const info = snap.teams.find((t) => t.code === s.team);
-                return <li key={s.team}>{info?.flag} {info?.name ?? s.team}{info?.bot ? " · BOT" : ""} — {s.tiles}</li>;
+                return (
+                  <li key={s.team}>
+                    <span className="swatch" style={{ background: info?.color ?? "#ccc" }} />
+                    {info?.flag} {info?.name ?? s.team}{info?.bot ? " · BOT" : ""} — {s.tiles}
+                  </li>
+                );
               })}
             </ol>
             {snap.you && snap.result?.standings.some((s) => s.team === snap.you?.country) ? (
