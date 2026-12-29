@@ -441,7 +441,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
           </div>
         </div>
       </header>
-      {snap.botsActive ? <div className="banner">Quiet hour — labeled bot teams are filling empty tiles so the board stays alive.</div> : null}
+      {snap.botsActive ? <div className="banner">Quiet hour — labeled bot teams are placing lightly and will fade out as people arrive.</div> : null}
       {error ? <div className="banner" role="alert">{error}</div> : null}
       <div className="playgrid">
         <section className="stage">
@@ -496,7 +496,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
               return (
                 <div className="chip" key={s.team}>
                   <span className="swatch" style={{ background: info?.color ?? "#ccc" }} />
-                  {info?.flag} {info?.bot ? info.name : s.team} {s.tiles}
+                  {info?.flag} {info?.bot ? `${info.name} · BOT` : s.team} {s.tiles}
                 </div>
               );
             })}
@@ -505,7 +505,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             {snap.teams.map((team) => (
               <div className="legend-item" key={team.code}>
                 <span className="swatch" style={{ background: team.color }} />
-                {team.flag} {team.bot ? team.name : team.code}
+                {team.flag} {team.bot ? `${team.name} · BOT` : team.code}
               </div>
             ))}
           </div>

@@ -491,9 +491,11 @@ export function subscribe(boardId: string, fn: (payload: unknown) => void): () =
 }
 
 function applyBotMoves(live: LiveBoard, t: number): void {
-  if (live.phase !== "countdown") return;
-  if (humansOnline(live, t) >= BOT_PLAYER_THRESHOLD) return;
-  if (t - live.lastBotAt < 550) return;
+  if (live.kind !== "public" || live.phase !== "countdown") return;
+  const humans = humansOnline(live, t);
+  if (humans >= BOT_PLAYER_THRESHOLD) return;
+  const gap = humans === 0 ? 1100 : humans === 1 ? 1800 : 2800;
+  if (t - live.lastBotAt < gap) return;
   live.lastBotAt = t;
   const bot = BOT_TEAMS[live.botCursor % BOT_TEAMS.length];
   live.botCursor++;
@@ -669,7 +671,7 @@ export function snapshot(live: LiveBoard, playerId: string | null) {
     startCells: live.startBoard ? compact(live.startBoard, live.teams) : null,
     standings: standingsOf(live.phase === "countdown" ? live.board : (live.lastResult?.finalBoard ?? live.board)),
     playersOnline: online,
-    botsActive: live.phase === "countdown" && online < BOT_PLAYER_THRESHOLD,
+    botsActive: live.kind === "public" && live.phase === "countdown" && online < BOT_PLAYER_THRESHOLD,
     recent: live.recent,
     result: live.lastResult
       ? {
