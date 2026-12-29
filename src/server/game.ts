@@ -278,12 +278,27 @@ async function flushWrites(live: LiveBoard): Promise<void> {
   live.pendingPlayers.clear();
   const placements = live.pendingPlacements;
   live.pendingPlacements = [];
-  for (const player of players) await savePlayer(live, player);
-  for (const row of placements) {
+  try {
+    for (const player of players) await savePlayer(live, player);
+    if (placements.length === 0) return;
+    const values: unknown[] = [];
+    const rows: string[] = [];
+    placements.forEach((row, i) => {
+      const o = i * 7;
+      rows.push(`($${o + 1},$${o + 2},$${o + 3},$${o + 4},$${o + 5},$${o + 6},$${o + 7})`);
+      values.push(live.id, row.roundNumber, row.playerId, row.team, row.x, row.y, row.at);
+    });
     await sql(
-      `insert into placements (board_id, round_number, player_id, team, x, y, at) values ($1,$2,$3,$4,$5,$6,$7)`,
-      [live.id, row.roundNumber, row.playerId, row.team, row.x, row.y, row.at],
+      `insert into placements (board_id, round_number, player_id, team, x, y, at) values ${rows.join(",")}`,
+      values,
     );
+  } catch (err) {
+    for (const player of players) {
+      if (!live.pendingPlayers.has(player.id)) live.pendingPlayers.set(player.id, player);
+    }
+    live.pendingPlacements.unshift(...placements);
+    scheduleFlush(live);
+    throw err;
   }
 }
 
