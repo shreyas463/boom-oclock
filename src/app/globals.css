@@ -198,4 +198,5 @@ select, input[type="search"] {
   .stage { min-height: 0; min-width: 0; height: 100%; }
   .dock { overflow: auto; min-width: 0; }
   .charges { flex-wrap: wrap; }
+  .standings { flex-wrap: wrap; overflow: visible; }
 }
