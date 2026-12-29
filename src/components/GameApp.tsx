@@ -440,6 +440,17 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             >
               SOUND {sound ? "ON" : "OFF"}
             </button>
+            <button
+              className="btn secondary"
+              style={{ minHeight: 36, fontSize: 16 }}
+              onClick={() => {
+                setEntered(false);
+                setSnap(null);
+                setError("");
+              }}
+            >
+              CHANGE TEAM
+            </button>
           </div>
           <div className="standings">
             {snap.standings.slice(0, 8).map((s) => {
