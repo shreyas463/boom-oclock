@@ -90,7 +90,7 @@ button { cursor: pointer; }
   to { transform: translateX(280%); }
 }
 @keyframes tile-in {
-  0%, 100% { transform: scale(0.92); opacity: 0.55; }
+  0%, 100% { transform: scale(0.96); opacity: 0.82; }
   50% { transform: scale(1); opacity: 1; }
 }
 .landing {

@@ -466,7 +466,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             </ol>
             <p className="live-note">
               {lobby
-                ? `${lobby.playersOnline > 0 ? `${lobby.playersOnline} playing` : "Be the first to play"} · Round ${lobby.roundNumber}`
+                ? `${lobby.playersOnline === 1 ? "1 player" : lobby.playersOnline > 1 ? `${lobby.playersOnline} players` : "Be the first to play"} · Round ${lobby.roundNumber}`
                 : "Checking who is on the board"}
             </p>
           </div>
