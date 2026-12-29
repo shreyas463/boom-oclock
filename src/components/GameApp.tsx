@@ -434,7 +434,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
           <div className="row" style={{ marginTop: 8 }}>
             <button className="btn secondary" onClick={() => void makePrivate()}>CREATE INVITE LINK</button>
           </div>
-          {invite ? <p><a href={invite}>{invite}</a></p> : null}
+          {invite ? <p><a className="invite" href={invite}>{invite}</a></p> : null}
         </div>
       </main>
     );

@@ -84,9 +84,10 @@ select, input[type="search"] {
   clip: rect(0, 0, 0, 0);
   border: 0;
 }
+.invite { color: var(--hazard); word-break: break-all; }
 .picker {
   margin-top: 8px;
-  max-height: 220px;
+  max-height: 280px;
   overflow: auto;
   border: 1px solid var(--line);
   background: #0d0b0a;
