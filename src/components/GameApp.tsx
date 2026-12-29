@@ -211,6 +211,16 @@ export function GameApp({ boardKey }: { boardKey: string }) {
   }, []);
 
   useEffect(() => {
+    if (!snap || snap.phase === "countdown" || snap.result?.you || !pid.current) return;
+    void fetch(`/api/state?board=${encodeURIComponent(boardKey)}&player=${encodeURIComponent(pid.current)}`)
+      .then((r) => r.json())
+      .then((data: Snapshot) => {
+        if (data.version) applySnap(data);
+      })
+      .catch(() => undefined);
+  }, [snap, boardKey, applySnap]);
+
+  useEffect(() => {
     if (!snap || snap.phase !== "detonating" || !snap.startCells || animating.current) return;
     animating.current = true;
     const start = expand(snap.startCells, snap.teams);
