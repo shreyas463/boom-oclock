@@ -7,9 +7,11 @@ async function enter(page: Page, country: string) {
   await page.locator("#country-search").fill(country);
   await page.getByRole("option", { name: new RegExp(country) }).click();
   await page.getByRole("button", { name: "ENTER THE BOARD" }).click();
-  const howto = page.getByRole("button", { name: "GOT IT" });
-  if (await howto.isVisible().catch(() => false)) await howto.click();
   await expect(page.locator("canvas")).toBeVisible({ timeout: 20_000 });
+  const howto = page.getByRole("button", { name: "GOT IT" });
+  await expect(howto).toBeVisible({ timeout: 10_000 });
+  await howto.click();
+  await expect(howto).toHaveCount(0);
 }
 
 async function placeAt(page: Page, dx: number, dy: number) {
@@ -59,6 +61,7 @@ test("private board invite opens its own clock", async ({ page }) => {
   await page.getByRole("option", { name: /Canada/ }).click();
   await page.getByRole("button", { name: "ENTER THE BOARD" }).click();
   const howto = page.getByRole("button", { name: "GOT IT" });
-  if (await howto.isVisible().catch(() => false)) await howto.click();
+  await expect(howto).toBeVisible({ timeout: 10_000 });
+  await howto.click();
   await expect(page.getByText("PRIVATE")).toBeVisible();
 });
