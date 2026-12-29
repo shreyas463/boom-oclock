@@ -1,0 +1,33 @@
+{
+  "name": "boom-oclock",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Boom O'Clock — one shared board, one countdown, one detonation.",
+  "scripts": {
+    "dev": "node server.mjs",
+    "build": "next build && node scripts/migrate.mjs",
+    "start": "node server.mjs",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "next": "^15.5.31",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,14 @@
+node_modules
+.next
+.pglite
+out
+dist
+coverage
+playwright-report
+test-results
+*.log
+.env
+.env.*
+.DS_Store
+docs/*.png
+!docs/.gitkeep
