@@ -40,10 +40,22 @@ const STORE_ID = "boom.player";
 const STORE_TEAM = "boom.team";
 const STORE_SOUND = "boom.sound";
 
+function newPlayerId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 function playerId(): string {
   const existing = localStorage.getItem(STORE_ID);
   if (existing) return existing;
-  const id = crypto.randomUUID();
+  const id = newPlayerId();
   localStorage.setItem(STORE_ID, id);
   return id;
 }
