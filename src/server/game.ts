@@ -587,11 +587,40 @@ async function advance(live: LiveBoard): Promise<void> {
 
 async function tickAll(): Promise<void> {
   const h = getHub();
-  for (const live of h.boards.values()) {
+  const t = now();
+  for (const [id, live] of h.boards) {
     await advance(live);
-    applyBotMoves(live, now());
+    applyBotMoves(live, t);
+    prunePlayers(live, t);
     flushBroadcast(live);
     if (live.dirty) schedulePersist(live);
+    if (live.kind === "private" && humansOnline(live, t) === 0 && t - lastTouch(live) > 2 * 60 * 60_000) {
+      await flushWrites(live);
+      await persist(live);
+      h.boards.delete(id);
+    }
+  }
+  pruneRates(t);
+}
+
+function lastTouch(live: LiveBoard): number {
+  let latest = 0;
+  for (const player of live.players.values()) latest = Math.max(latest, player.lastSeen);
+  return latest || live.phaseEndsAt;
+}
+
+function prunePlayers(live: LiveBoard, t: number): void {
+  for (const [id, player] of live.players) {
+    if (t - player.lastSeen > 30 * 60_000) live.players.delete(id);
+  }
+}
+
+function pruneRates(t: number): void {
+  const h = getHub();
+  for (const [key, stamps] of h.rates) {
+    const next = stamps.filter((stamp) => t - stamp < 60_000);
+    if (next.length === 0) h.rates.delete(key);
+    else h.rates.set(key, next);
   }
 }
 
@@ -676,7 +705,28 @@ export async function joinBoard(opts: {
   const live = await getLive(opts.boardId);
   await advance(live);
   const t = now();
-  const existing = live.players.get(opts.playerId);
+  let existing = live.players.get(opts.playerId);
+  if (!existing) {
+    const saved = await sql<{
+      country: string;
+      charges: number;
+      charge_at: string | number;
+      last_seen: string | number;
+    }>("select country, charges, charge_at, last_seen from players where id = $1 and board_id = $2", [
+      opts.playerId,
+      live.id,
+    ]);
+    if (saved[0]) {
+      existing = {
+        id: opts.playerId,
+        country: saved[0].country,
+        charges: saved[0].charges,
+        chargeAt: Number(saved[0].charge_at),
+        lastSeen: Number(saved[0].last_seen),
+      };
+      live.players.set(opts.playerId, existing);
+    }
+  }
   if (existing) {
     existing.country = country.code;
     existing.lastSeen = t;
