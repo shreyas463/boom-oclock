@@ -169,30 +169,43 @@ export function GameApp({ boardKey }: { boardKey: string }) {
       .then(() => {
         if (closed) return;
         const proto = location.protocol === "https:" ? "wss" : "ws";
-        try {
-          ws = new WebSocket(`${proto}://${location.host}/ws?board=${encodeURIComponent(boardKey)}&player=${encodeURIComponent(pid.current)}`);
-          ws.onmessage = (ev) => {
-            const data = JSON.parse(String(ev.data)) as Snapshot;
-            if (data.version) applySnap(data);
-          };
-          ws.onerror = () => {
-            ws?.close();
-          };
-          ws.onclose = () => {
-            if (closed) return;
-            es = new EventSource(`/api/stream?board=${encodeURIComponent(boardKey)}&player=${encodeURIComponent(pid.current)}`);
-            es.onmessage = (ev) => {
-              const data = JSON.parse(ev.data) as Snapshot;
+        let attempt = 0;
+        const connect = () => {
+          if (closed) return;
+          try {
+            ws = new WebSocket(`${proto}://${location.host}/ws?board=${encodeURIComponent(boardKey)}&player=${encodeURIComponent(pid.current)}`);
+            ws.onopen = () => {
+              attempt = 0;
+            };
+            ws.onmessage = (ev) => {
+              const data = JSON.parse(String(ev.data)) as Snapshot;
               if (data.version) applySnap(data);
             };
-            es.onerror = () => startPoll();
-          };
-          window.setTimeout(() => {
-            if (!closed && ws && ws.readyState !== WebSocket.OPEN) startPoll();
-          }, 2500);
-        } catch {
-          startPoll();
-        }
+            ws.onerror = () => {
+              ws?.close();
+            };
+            ws.onclose = () => {
+              if (closed) return;
+              attempt += 1;
+              if (attempt >= 3 && !es) {
+                es = new EventSource(`/api/stream?board=${encodeURIComponent(boardKey)}&player=${encodeURIComponent(pid.current)}`);
+                es.onmessage = (ev) => {
+                  const data = JSON.parse(ev.data) as Snapshot;
+                  if (data.version) applySnap(data);
+                };
+                es.onerror = () => startPoll();
+              }
+              const delay = Math.min(8000, 400 * 2 ** Math.min(attempt, 4)) + Math.floor(Math.random() * 500);
+              window.setTimeout(connect, delay);
+            };
+          } catch {
+            startPoll();
+          }
+        };
+        connect();
+        window.setTimeout(() => {
+          if (!closed && (!ws || ws.readyState !== WebSocket.OPEN)) startPoll();
+        }, 2500);
         // Shared websocket snapshots omit the personal charge clock.
         // Refresh it so regeneration and presence stay current while watching.
         personal = window.setInterval(() => {
