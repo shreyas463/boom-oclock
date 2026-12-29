@@ -17,8 +17,8 @@ type Props = {
 
 function defaultScale(width: number, height: number, size: number): number {
   const fit = Math.min(width, height) / (size + 1);
-  const minTile = width < 700 ? 22 : 20;
-  return Math.max(fit, minTile);
+  if (width >= 700) return fit;
+  return Math.max(fit, 22);
 }
 
 export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fitSignal = 0 }: Props) {
