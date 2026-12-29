@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyMove,
   canPlace,
   countTiles,
   criticalMass,
@@ -29,13 +30,23 @@ describe("placement", () => {
     expect(board[4].charge).toBe(2);
   });
 
-  it("does not explode during placement even when armed", () => {
+  it("does not explode from placeCharge alone", () => {
     let board = emptyBoard(3);
     board = placeCharge(board, 0, 0, "US", 3);
     board = placeCharge(board, 0, 0, "US", 3);
     expect(isArmed(board[0], 0, 0, 3)).toBe(true);
     expect(board[1].charge).toBe(0);
     expect(board[3].charge).toBe(0);
+  });
+
+  it("explodes as soon as a move reaches critical mass", () => {
+    let board = emptyBoard(3);
+    board = applyMove(board, 0, 0, "US", 3).board;
+    const move = applyMove(board, 0, 0, "US", 3);
+    expect(move.waves).toHaveLength(1);
+    expect(move.board[0]).toEqual({ team: null, charge: 0 });
+    expect(move.board[1]).toEqual({ team: "US", charge: 1 });
+    expect(move.board[3]).toEqual({ team: "US", charge: 1 });
   });
 });
 

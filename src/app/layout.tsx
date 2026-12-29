@@ -15,7 +15,7 @@ const body = Outfit({
 
 export const metadata: Metadata = {
   title: "Boom O'Clock",
-  description: "Tap tiles for your country. When the clock hits zero, they explode. Most tiles wins.",
+  description: "Place orbs for your country. A full tile explodes and takes the tiles beside it.",
 };
 
 

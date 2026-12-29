@@ -21,6 +21,8 @@ type Snapshot = {
   teams: TeamInfo[];
   cells: number[];
   startCells: number[] | null;
+  blastId: number;
+  blastAt: number;
   standings: Array<{ team: string; tiles: number }>;
   playersOnline: number;
   botsActive: boolean;
@@ -112,6 +114,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
   const [now, setNow] = useState(Date.now());
   const offset = useRef(0);
   const animating = useRef(false);
+  const seenBlast = useRef(0);
   const reduced = useRef(false);
   const pid = useRef("");
 
@@ -294,7 +297,14 @@ export function GameApp({ boardKey }: { boardKey: string }) {
   }, [snap, boardKey, applySnap]);
 
   useEffect(() => {
-    if (!snap || snap.phase !== "detonating" || !snap.startCells || animating.current) return;
+    if (!snap || snap.phase !== "countdown" || !snap.startCells || !snap.blastId) return;
+    if (seenBlast.current === snap.blastId || animating.current) return;
+    const age = Date.now() + offset.current - snap.blastAt;
+    if (age > 4000) {
+      seenBlast.current = snap.blastId;
+      return;
+    }
+    seenBlast.current = snap.blastId;
     animating.current = true;
     const start = expand(snap.startCells, snap.teams);
     const resolved = resolveDetonation(cloneBoard(start), snap.size);
@@ -306,7 +316,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
     }
     let i = 0;
     setCells(compact(start, snap.teams));
-    const step = Math.max(180, Math.min(700, 10000 / Math.max(1, waves.length)));
+    const step = Math.max(160, Math.min(420, 2400 / Math.max(1, waves.length)));
     const timer = window.setInterval(() => {
       const wave = waves[i];
       if (!wave) {
@@ -321,10 +331,13 @@ export function GameApp({ boardKey }: { boardKey: string }) {
         window.clearInterval(timer);
         window.setTimeout(() => {
           animating.current = false;
-        }, 400);
+        }, 280);
       }
     }, step);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      animating.current = false;
+    };
   }, [snap, sound]);
 
   const remaining = snap ? Math.max(0, snap.phaseEndsAt - (now + offset.current)) : 0;
@@ -425,26 +438,26 @@ export function GameApp({ boardKey }: { boardKey: string }) {
       const s = Math.ceil(Math.max(0, left) / 1000);
       return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
     })();
-    const clockLabel = lobby?.phase === "countdown" ? lobbyClock : lobby?.phase === "detonating" ? "Now" : lobby ? "Soon" : "";
+    const clockLabel = lobby?.phase === "countdown" ? lobbyClock : lobby ? "Soon" : "";
     return (
       <main className="landing">
         <header className="landing-top">
           <div className="landing-brandrow">
             <h1 className="boot-title">BOOM O&apos;CLOCK</h1>
             <div className="landing-clock" aria-live="polite">
-              <span>Next blast</span>
+              <span>Round ends</span>
               <b>{clockLabel || "—"}</b>
             </div>
           </div>
-          <p className="lede">Tap tiles for your country. When the clock hits zero, they explode. Most tiles wins.</p>
+          <p className="lede">Place orbs for your country. A full tile explodes and takes the tiles beside it.</p>
         </header>
 
         <RoundDemo />
 
         <ol className="steps">
-          <li><span>1</span><p>Pick a country. You play for that flag.</p></li>
-          <li><span>2</span><p>Tap a tile to raise its number. You get 5 taps.</p></li>
-          <li><span>3</span><p>At zero, a tile explodes at 2 in a corner, 3 on an edge, or 4 in the middle. Most tiles wins.</p></li>
+          <li><span>1</span><p>Tap an empty tile, or a tile your country owns.</p></li>
+          <li><span>2</span><p>A tile explodes at 2 orbs in a corner, 3 on an edge, or 4 in the middle. The blast takes the tiles beside it.</p></li>
+          <li><span>3</span><p>A country with no tiles is out. Last country with tiles wins. If the clock ends, most tiles wins.</p></li>
         </ol>
         <p className="live-note">
           {lobby
@@ -515,10 +528,10 @@ export function GameApp({ boardKey }: { boardKey: string }) {
         </div>
         <div>
           <div className={`clock ${remaining < 15000 && snap.phase === "countdown" ? "urgent" : ""}`} aria-live="polite">
-            {snap.phase === "countdown" ? clock : snap.phase === "detonating" ? "BOOM" : "RESULTS"}
+            {snap.phase === "countdown" ? clock : "RESULTS"}
           </div>
           <div className="meta" style={{ textAlign: "right" }}>
-            {snap.phase === "countdown" ? "UNTIL DETONATION" : snap.phase === "detonating" ? "CHAIN REACTION" : "NEXT BOARD SOON"}
+            {snap.phase === "countdown" ? "TIME LEFT" : "NEXT BOARD SOON"}
           </div>
         </div>
       </header>
@@ -531,7 +544,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             cells={cells}
             teams={snap.teams}
             armedPulse={snap.phase === "countdown" && !reduced.current}
-            shake={snap.phase === "detonating" && !reduced.current}
+            shake={Boolean(snap.startCells) && !reduced.current}
             onPlace={(x, y) => void place(x, y)}
             fitSignal={fitSignal}
           />
@@ -540,17 +553,17 @@ export function GameApp({ boardKey }: { boardKey: string }) {
               {(() => {
                 const info = snap.teams.find((t) => t.code === snap.recent[0].team);
                 const who = info?.bot ? info.name : (info?.name ?? snap.recent[0].team);
-                return `${info?.flag ?? ""} ${who} placed a charge`;
+                return `${info?.flag ?? ""} ${who} placed an orb`;
               })()}
             </div>
           ) : null}
         </section>
         <aside className="dock">
-          <div className="charges" aria-label={`${shownCharges} charges left`}>
+          <div className="charges" aria-label={`${shownCharges} orbs left`}>
             {Array.from({ length: snap.you?.maxCharges ?? 5 }).map((_, i) => (
               <span key={i} className={`pip ${i < shownCharges ? "on" : ""}`} />
             ))}
-            <span className="meta">CHARGES</span>
+            <span className="meta">ORBS</span>
           </div>
           <div className="dock-actions">
             <button
@@ -595,7 +608,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
               </div>
             ))}
           </div>
-          <div className="meta">Tap an empty tile or a tile your country owns.</div>
+          <div className="meta">Tap an empty tile or a tile your country owns. A full tile explodes right away.</div>
           <details>
             <summary className="meta">ROUND HISTORY</summary>
             {history.length === 0 ? <p className="meta">No finished rounds yet.</p> : history.map((h) => (
@@ -606,7 +619,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
           </details>
           <details>
             <summary className="meta">ALL-TIME COUNTRIES</summary>
-            {leaders.length === 0 ? <p className="meta">Wins land here after the first detonation.</p> : leaders.map((l) => (
+            {leaders.length === 0 ? <p className="meta">Wins land here after the first round.</p> : leaders.map((l) => (
               <div key={l.team} className="meta">{l.team} · {l.wins} wins · {l.tiles} tiles</div>
             ))}
           </details>
@@ -617,9 +630,9 @@ export function GameApp({ boardKey }: { boardKey: string }) {
           <div className="sheet">
             <h2 id="howto-title">How to play</h2>
             <ol className="howto-steps">
-              <li>Tap an empty tile or a tile your country owns. The number goes up by 1.</li>
-              <li>You get 5 taps. They come back slowly.</li>
-              <li>At zero, a tile explodes at 2 in a corner, 3 on an edge, or 4 in the middle. Most tiles wins.</li>
+              <li>Tap an empty tile or a tile your country owns. You cannot tap another country&apos;s tile.</li>
+              <li>A tile explodes at 2 orbs in a corner, 3 on an edge, or 4 in the middle. Each neighbor gets an orb and becomes yours.</li>
+              <li>Explosions can chain. A country with no tiles is out. Last country with tiles wins. If time runs out, most tiles wins.</li>
             </ol>
             <button
               className="btn"
@@ -636,13 +649,13 @@ export function GameApp({ boardKey }: { boardKey: string }) {
       {showResults ? (
         <div className="overlay" role="dialog" aria-labelledby="results-title">
           <div className="sheet">
-            <div className="kicker">ROUND {snap.roundNumber} · DETONATION COMPLETE</div>
+            <div className="kicker">ROUND {snap.roundNumber} · BOARD SETTLED</div>
             <h2 id="results-title" className="display">{winner ? `${winner.flag} ${winner.name}` : "NO WINNER"} TAKES THE BOARD</h2>
-            <p className="nextstep">Next board in {clock}. Stay here — charges refill and the map clears.</p>
+            <p className="nextstep">Next board in {clock}. Stay here — orbs refill and the map clears.</p>
             <div className="statgrid">
               <div className="stat"><span className="meta">TILES FLIPPED</span><b>{snap.result?.tilesFlipped}</b></div>
               <div className="stat"><span className="meta">BIGGEST CHAIN</span><b>{snap.result?.biggestChain}</b></div>
-              <div className="stat"><span className="meta">YOUR CHARGES</span><b>{snap.result?.you?.chargesPlaced ?? 0}</b></div>
+              <div className="stat"><span className="meta">YOUR ORBS</span><b>{snap.result?.you?.chargesPlaced ?? 0}</b></div>
               <div className="stat"><span className="meta">YOUR LONGEST CHAIN</span><b>{snap.result?.you?.longestChain ?? 0}</b></div>
             </div>
             <div className="stat wide"><span className="meta">TILES YOU HELPED FLIP</span><b>{snap.result?.you?.tilesHelped ?? 0}</b></div>

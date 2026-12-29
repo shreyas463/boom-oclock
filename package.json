@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Boom O'Clock — one shared board, one countdown, one detonation.",
+  "description": "Boom O'Clock — one shared board of Chain Reaction between countries.",
   "scripts": {
     "dev": "node server.mjs",
     "build": "next build && node scripts/migrate.mjs",

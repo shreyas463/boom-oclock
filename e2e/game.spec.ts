@@ -21,7 +21,7 @@ async function placeAt(page: Page, dx: number, dy: number) {
   await canvas.click({ position: { x: box.width / 2 + dx, y: box.height / 2 + dy } });
 }
 
-test("three teams can place, watch detonation, and see results", async ({ browser }: { browser: Browser }) => {
+test("three teams can place, chain react, and see results", async ({ browser }: { browser: Browser }) => {
   const countries = ["US", "JP", "BR"];
   const pages: Page[] = [];
   for (const country of countries) {
@@ -32,15 +32,11 @@ test("three teams can place, watch detonation, and see results", async ({ browse
   }
 
   // Wait until a countdown is underway so placements are legal.
-  await expect(pages[0].locator(".clock")).toHaveText(/\d\d:\d\d|BOOM|RESULTS/, { timeout: 40_000 });
+  await expect(pages[0].locator(".clock")).toHaveText(/\d\d:\d\d|RESULTS/, { timeout: 40_000 });
   for (let i = 0; i < pages.length; i++) {
-    await expect(pages[i].getByText("UNTIL DETONATION")).toBeVisible({ timeout: 45_000 });
+    await expect(pages[i].getByText("TIME LEFT")).toBeVisible({ timeout: 45_000 });
     await placeAt(pages[i], (i - 1) * 28, (i - 1) * 18);
   }
-
-  await expect(pages[0].getByText("CHAIN REACTION")).toBeVisible({ timeout: 30_000 });
-  await expect(pages[1].getByText("CHAIN REACTION")).toBeVisible({ timeout: 5_000 });
-  await expect(pages[2].getByText("CHAIN REACTION")).toBeVisible({ timeout: 5_000 });
 
   await expect(pages[0].getByRole("dialog")).toBeVisible({ timeout: 30_000 });
   await expect(pages[0].getByRole("button", { name: "SHARE ON X" })).toBeVisible();

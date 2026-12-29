@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BoardCanvas, type TeamInfo } from "./BoardCanvas";
-import { cloneBoard, emptyBoard, resolveDetonation, type Board } from "@/game/engine";
+import { applyMove, cloneBoard, emptyBoard, type Board } from "@/game/engine";
 import { BOARD_SIZE } from "@/game/constants";
 
 type Round = {
@@ -12,18 +12,11 @@ type Round = {
   tiles_flipped: number;
   biggest_chain: number;
   start_cells: number[];
+  final_cells: number[];
   teams: TeamInfo[];
   standings: Array<{ team: string; tiles: number }>;
+  placements?: Array<{ team: string; x: number; y: number }>;
 };
-
-function expand(cells: number[], teams: TeamInfo[]): Board {
-  const board = emptyBoard(BOARD_SIZE);
-  for (let i = 0; i < BOARD_SIZE * BOARD_SIZE; i++) {
-    const t = cells[i * 2] ?? 0;
-    board[i] = { team: t ? (teams[t - 1]?.code ?? null) : null, charge: cells[i * 2 + 1] ?? 0 };
-  }
-  return board;
-}
 
 function compact(board: Board, teams: TeamInfo[]): number[] {
   const index = new Map(teams.map((t, i) => [t.code, i + 1]));
@@ -38,27 +31,40 @@ export function Replay({ id }: { id: string }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    let timer = 0;
     void fetch(`/api/round/${encodeURIComponent(id)}`)
       .then(async (r) => {
-        const data = await r.json();
+        const data = (await r.json()) as Round & { error?: string };
         if (!r.ok) throw new Error(data.error || "Missing round");
         setRound(data);
-        setCells(data.start_cells);
-        const start = expand(data.start_cells, data.teams);
-        const resolved = resolveDetonation(cloneBoard(start), BOARD_SIZE);
+        const moves = data.placements ?? [];
+        if (moves.length === 0) {
+          setCells(data.final_cells?.length ? data.final_cells : data.start_cells);
+          return;
+        }
+        let board = emptyBoard(BOARD_SIZE);
+        setCells(compact(board, data.teams));
         let i = 0;
-        const timer = window.setInterval(() => {
-          const wave = resolved.waves[i];
-          if (!wave) {
+        timer = window.setInterval(() => {
+          const move = moves[i];
+          if (!move) {
             window.clearInterval(timer);
-            setCells(compact(resolved.board, data.teams));
+            if (data.final_cells?.length) setCells(data.final_cells);
             return;
           }
-          setCells(compact(wave.board, data.teams));
+          try {
+            board = applyMove(cloneBoard(board), move.x, move.y, move.team, BOARD_SIZE).board;
+            setCells(compact(board, data.teams));
+          } catch {
+            window.clearInterval(timer);
+            if (data.final_cells?.length) setCells(data.final_cells);
+            return;
+          }
           i += 1;
-        }, 420);
+        }, 280);
       })
       .catch((err: Error) => setError(err.message));
+    return () => window.clearInterval(timer);
   }, [id]);
 
   const winner = round?.teams.find((t) => t.code === round.winner);
@@ -80,7 +86,7 @@ export function Replay({ id }: { id: string }) {
       </section>
       <div className="dock">
         <div className="display" style={{ fontSize: 42 }}>
-          {winner ? `${winner.flag} ${winner.name}` : "REPLAY"} 
+          {winner ? `${winner.flag} ${winner.name}` : "REPLAY"}
         </div>
         <div className="meta">Tiles flipped {round?.tiles_flipped ?? "—"} · biggest chain {round?.biggest_chain ?? "—"}</div>
       </div>

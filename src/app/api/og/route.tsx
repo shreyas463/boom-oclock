@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const title = winner ? `${winner.flag} ${winner.name} wins` : "Boom O'Clock";
   const subtitle = round
     ? `Round ${round.round_number} · chain ${round.biggest_chain} · ${round.tiles_flipped} tiles flipped`
-    : "One board. Ten minutes. Then everything detonates.";
+    : "Place orbs. Full tiles explode and take the board.";
 
   const cells = round?.final_cells ?? [];
   const teams = round?.teams ?? [];

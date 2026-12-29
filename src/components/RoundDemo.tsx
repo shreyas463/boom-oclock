@@ -33,15 +33,15 @@ export function RoundDemo() {
     <div className="round-demo" aria-hidden="true">
       <figure>
         <Grid cells={TAP} />
-        <figcaption>Tap. The number goes up.</figcaption>
+        <figcaption>Tap an empty tile or your own.</figcaption>
       </figure>
       <figure>
         <Grid cells={READY} />
-        <figcaption>A corner tile is ready at 2.</figcaption>
+        <figcaption>A corner tile explodes at 2.</figcaption>
       </figure>
       <figure>
         <Grid cells={BOOM} />
-        <figcaption>It explodes and takes the tiles beside it.</figcaption>
+        <figcaption>The blast takes the tiles beside it.</figcaption>
       </figure>
     </div>
   );

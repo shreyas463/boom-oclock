@@ -89,6 +89,19 @@ export function placeChargeInPlace(board: Board, x: number, y: number, team: Tea
   cell.charge += 1;
 }
 
+/** Place one orb, then explode immediately if that tile reached critical mass. */
+export function applyMove(
+  board: Board,
+  x: number,
+  y: number,
+  team: TeamId,
+  size = BOARD_SIZE,
+): DetonationResult & { placed: Board } {
+  const placed = placeCharge(board, x, y, team, size);
+  const result = resolveDetonation(placed, size);
+  return { ...result, placed };
+}
+
 function ownerAfterWave(
   current: TeamId | null,
   incoming: Map<TeamId, number>,

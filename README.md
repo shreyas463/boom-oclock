@@ -1,8 +1,8 @@
 # Boom O'Clock
 
-One shared board. A ten-minute fuse. Then every armed tile detonates at once and the internet watches which country takes the map.
+One shared board. Countries place orbs. A full tile explodes right away and takes the tiles beside it.
 
-Boom O'Clock is a mobile-first multiplayer game. No account, no paid APIs. You pick a country, spend regenerating charges on tiles, and wait for the clock.
+Boom O'Clock is a mobile-first multiplayer game. No account, no paid APIs. You pick a country, spend regenerating orbs, and play Chain Reaction until one country is left or the clock ends.
 
 ![Landing](docs/landing.png)
 
@@ -15,12 +15,12 @@ Boom O'Clock is a mobile-first multiplayer game. No account, no paid APIs. You p
 ## How a round works
 
 1. Pick a country. The choice and an anonymous id stay in `localStorage`.
-2. During the countdown you hold up to 5 charges and regain 1 every 25 seconds.
-3. A charge can land on an empty tile or a tile your country already owns. The tile's charge goes up by one. Nothing explodes yet. A tile at or above critical mass sits armed, glowing.
-4. At zero the server resolves the board. Clients replay the same waves.
-5. The country with the most tiles wins. A fresh board starts after the results.
+2. You hold up to 5 orbs and regain 1 every 25 seconds.
+3. An orb can land on an empty tile or a tile your country already owns. You cannot place on another country's tile.
+4. A tile explodes as soon as its orbs equal the tiles touching it: 2 in a corner, 3 on an edge, 4 in the middle. The blast sends one orb to each neighbor and takes those tiles. Chains continue until the board is stable.
+5. A country that has placed and then has no tiles left is out. The last country with tiles wins. If the clock ends first, the country with the most tiles wins.
 
-Each round starts empty. A persistent board would reward whoever arrived first and leave late players staring at a finished map. The countdown is the event; the reset is what makes the next ten minutes matter. Round history and the all-time country table keep the long game.
+Each round starts empty. A persistent board would reward whoever arrived first and leave late players staring at a finished map. The clock caps the round; the reset is what makes the next ten minutes matter. Round history and the all-time country table keep the long game.
 
 Private boards use the same rules with a 2, 5, or 10 minute fuse and an invite link.
 
@@ -30,13 +30,14 @@ Private boards never add bots. On the public board, clearly labeled bot teams pl
 
 The board is 48×48. Critical mass equals the number of neighbors: 2 in a corner, 3 on an edge, 4 in the middle.
 
-When the fuse ends, resolution is deterministic and simultaneous:
+Each placement resolves immediately and deterministically:
 
-1. Every armed tile blasts in the same wave.
-2. A blast spends critical-mass charge, keeps any remainder, and sends one orb to each neighbor.
-3. Those neighbors take the blasting team's color and gain that charge.
-4. If several teams hit one tile in the same wave, the team that sent the most orbs takes it. A tie keeps the current owner when that owner is tied; otherwise the lexicographically smallest team id wins.
-5. Repeat until no tile is armed.
+1. The orb is added to the tile.
+2. Every tile at or above critical mass blasts in the same wave.
+3. A blast spends critical-mass orbs, keeps any remainder, and sends one orb to each neighbor.
+4. Those neighbors take the blasting team's color and gain that orb.
+5. If several teams hit one tile in the same wave, the team that sent the most orbs takes it. A tie keeps the current owner when that owner is tied; otherwise the lexicographically smallest team id wins.
+6. Repeat until no tile is armed.
 
 The same function runs on the server and in the browser, so every client plays the same waves.
 

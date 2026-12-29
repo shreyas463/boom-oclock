@@ -4,7 +4,6 @@ import {
   BOT_TEAMS,
   CHARGE_REGEN_MS,
   DEFAULT_ROUND_MS,
-  DETONATION_MS,
   MAX_CHARGES,
   PUBLIC_BOARD_ID,
   RESULTS_MS,
@@ -72,6 +71,13 @@ type LiveBoard = {
   teams: TeamInfo[];
   recent: RecentPlacement[];
   placements: Array<{ playerId: string; team: string; x: number; y: number }>;
+  placedTeams: Set<string>;
+  tilesFlipped: number;
+  biggestChain: number;
+  playerStats: Record<string, PersonalStats>;
+  blastId: number;
+  blastAt: number;
+  finishing: boolean;
   lastResult: null | {
     id: string;
     winner: string | null;
@@ -361,6 +367,13 @@ function freshLive(id: string, kind: "public" | "private", roundMs: number, invi
     teams: [],
     recent: [],
     placements: [],
+    placedTeams: new Set(),
+    tilesFlipped: 0,
+    biggestChain: 0,
+    playerStats: {},
+    blastId: 0,
+    blastAt: 0,
+    finishing: false,
     lastResult: null,
     players: new Map(),
     botCursor: 0,
@@ -402,7 +415,10 @@ async function loadBoard(id: string): Promise<LiveBoard | null> {
     live.version = state[0].version;
     live.teams = state[0].teams ?? [];
     live.board = expand(state[0].cells ?? [], live.teams);
-    live.startBoard = state[0].start_cells ? expand(state[0].start_cells, live.teams) : null;
+    live.startBoard = live.phase === "countdown" ? null : state[0].start_cells ? expand(state[0].start_cells, live.teams) : null;
+    for (const cell of live.board) {
+      if (cell.team) live.placedTeams.add(cell.team);
+    }
   }
   const players = await sql<{
     id: string;
@@ -546,32 +562,67 @@ function applyBotMoves(live: LiveBoard, t: number): void {
   }
   const x = pick % BOARD_SIZE;
   const y = Math.floor(pick / BOARD_SIZE);
-  placeChargeInPlace(live.board, x, y, bot.code);
+  const survivor = settlePlacement(live, bot.code, `bot:${bot.code}`, x, y);
   live.recent.unshift({ x, y, team: bot.code, at: t });
   live.recent = live.recent.slice(0, 12);
+  queuePlacement(live, { playerId: `bot:${bot.code}`, team: bot.code, x, y, at: t, roundNumber: live.roundNumber });
   bump(live);
+  if (survivor) void finishRound(live, survivor).catch((err) => console.error("finish failed", err));
 }
 
-async function finishDetonation(live: LiveBoard): Promise<void> {
+function settlePlacement(live: LiveBoard, team: string, playerId: string | null, x: number, y: number): string | null {
+  placeChargeInPlace(live.board, x, y, team);
   const start = cloneBoard(live.board);
   const result = resolveDetonation(start, BOARD_SIZE, undefined, false);
-  const standings = standingsOf(result.board);
-  const winner = winnerOf(standings);
-  await flushWrites(live);
-  const playerStats = scorePlayers(start, live.placements, BOARD_SIZE);
+  live.board = result.board;
+  live.placedTeams.add(team);
+  live.tilesFlipped += result.tilesFlipped;
+  live.biggestChain = Math.max(live.biggestChain, result.biggestChain);
+  if (result.waves.length > 0) {
+    live.startBoard = start;
+    live.blastId += 1;
+    live.blastAt = now();
+  } else {
+    live.startBoard = null;
+  }
+  if (playerId && !playerId.startsWith("bot:")) {
+    const scored = scorePlayers(start, [{ playerId, team, x, y }], BOARD_SIZE)[playerId];
+    const current = live.playerStats[playerId] ?? { chargesPlaced: 0, tilesHelped: 0, longestChain: 0 };
+    live.playerStats[playerId] = {
+      chargesPlaced: current.chargesPlaced + (scored?.chargesPlaced ?? 1),
+      tilesHelped: current.tilesHelped + (scored?.tilesHelped ?? 0),
+      longestChain: Math.max(current.longestChain, scored?.longestChain ?? 0),
+    };
+  }
+  if (live.placedTeams.size < 2) return null;
+  const counts = countTiles(live.board);
+  const alive = [...live.placedTeams].filter((code) => (counts[code] ?? 0) > 0);
+  return alive.length === 1 ? alive[0] : null;
+}
+
+async function finishRound(live: LiveBoard, survivor: string | null = null): Promise<void> {
+  if (live.phase !== "countdown" || live.finishing) return;
+  live.finishing = true;
+  live.board = resolveDetonation(cloneBoard(live.board), BOARD_SIZE, undefined, false).board;
+  const finalBoard = cloneBoard(live.board);
+  const standings = standingsOf(finalBoard);
+  const winner = survivor ?? winnerOf(standings);
   const id = `${live.id}-${live.roundNumber}-${now()}`;
-  live.startBoard = start;
   live.lastResult = {
     id,
     winner,
     standings,
-    tilesFlipped: result.tilesFlipped,
-    biggestChain: result.biggestChain,
-    playerStats,
-    finalBoard: result.board,
+    tilesFlipped: live.tilesFlipped,
+    biggestChain: live.biggestChain,
+    playerStats: live.playerStats,
+    finalBoard,
   };
-  live.phase = "detonating";
-  live.phaseEndsAt = now() + DETONATION_MS;
+  live.phase = "results";
+  live.phaseEndsAt = now() + RESULTS_MS;
+  live.startBoard = null;
+  live.board = cloneBoard(finalBoard);
+  bump(live);
+  await flushWrites(live);
   await sql(
     `insert into rounds (id, board_id, round_number, winner, standings, tiles_flipped, biggest_chain, start_cells, final_cells, teams, player_stats)
      values ($1,$2,$3,$4,$5::jsonb,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11::jsonb)`,
@@ -581,15 +632,14 @@ async function finishDetonation(live: LiveBoard): Promise<void> {
       live.roundNumber,
       winner,
       JSON.stringify(standings),
-      result.tilesFlipped,
-      result.biggestChain,
-      JSON.stringify(compact(start, live.teams)),
-      JSON.stringify(compact(result.board, live.teams)),
+      live.tilesFlipped,
+      live.biggestChain,
+      JSON.stringify(compact(emptyBoard(), live.teams)),
+      JSON.stringify(compact(finalBoard, live.teams)),
       JSON.stringify(live.teams),
-      JSON.stringify(playerStats),
+      JSON.stringify(live.playerStats),
     ],
   );
-  bump(live);
   await persist(live);
   readCache.history.delete(live.id);
   if (live.id === PUBLIC_BOARD_ID) readCache.leaderboard = null;
@@ -598,7 +648,7 @@ async function finishDetonation(live: LiveBoard): Promise<void> {
 async function advance(live: LiveBoard): Promise<void> {
   const t = now();
   if (live.phase === "countdown" && t >= live.phaseEndsAt) {
-    await finishDetonation(live);
+    await finishRound(live);
     return;
   }
   if (live.phase === "detonating" && t >= live.phaseEndsAt) {
@@ -616,7 +666,15 @@ async function advance(live: LiveBoard): Promise<void> {
     live.board = emptyBoard();
     live.startBoard = null;
     live.placements = [];
+    live.placedTeams = new Set();
+    live.tilesFlipped = 0;
+    live.biggestChain = 0;
+    live.playerStats = {};
+    live.blastId = 0;
+    live.blastAt = 0;
+    live.finishing = false;
     live.recent = [];
+    live.lastResult = null;
     bump(live);
     await persist(live);
   }
@@ -680,6 +738,8 @@ export function snapshot(live: LiveBoard, playerId: string | null) {
     teams: live.teams,
     cells: compact(live.phase === "results" && live.lastResult ? live.lastResult.finalBoard : live.board, live.teams),
     startCells: live.startBoard ? compact(live.startBoard, live.teams) : null,
+    blastId: live.blastId,
+    blastAt: live.blastAt,
     standings: standingsOf(live.phase === "countdown" ? live.board : (live.lastResult?.finalBoard ?? live.board)),
     playersOnline: online,
     botsActive: live.kind === "public" && live.phase === "countdown" && online < BOT_PLAYER_THRESHOLD,
@@ -808,7 +868,7 @@ export async function place(opts: {
   const t = now();
   regen(player, t);
   player.lastSeen = t;
-  if (player.charges < 1) throw Object.assign(new Error("No charges left"), { status: 409 });
+  if (player.charges < 1) throw Object.assign(new Error("No orbs left"), { status: 409 });
   const x = Math.floor(opts.x);
   const y = Math.floor(opts.y);
   if (!canPlace(live.board, x, y, player.country)) {
@@ -816,7 +876,7 @@ export async function place(opts: {
   }
   player.charges -= 1;
   if (player.charges === MAX_CHARGES - 1) player.chargeAt = t;
-  placeChargeInPlace(live.board, x, y, player.country);
+  const survivor = settlePlacement(live, player.country, player.id, x, y);
   live.placements.push({ playerId: player.id, team: player.country, x, y });
   live.recent.unshift({ x, y, team: player.country, at: t });
   live.recent = live.recent.slice(0, 12);
@@ -825,6 +885,7 @@ export async function place(opts: {
   bump(live);
   queuePlayer(live, player);
   schedulePersist(live);
+  if (survivor) await finishRound(live, survivor);
   return snapshot(live, opts.playerId);
 }
 
@@ -942,7 +1003,11 @@ async function loadRound(id: string) {
     created_at: string;
   }>("select * from rounds where id = $1", [id]);
   if (!rows[0]) return null;
-  return rows[0];
+  const placements = await sql<{ team: string; x: number; y: number }>(
+    "select team, x, y from placements where board_id = $1 and round_number = $2 order by id asc",
+    [rows[0].board_id, rows[0].round_number],
+  );
+  return { ...rows[0], placements };
 }
 
 export function clientIp(req: Request): string {
