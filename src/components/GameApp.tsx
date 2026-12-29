@@ -140,6 +140,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
     let ws: WebSocket | null = null;
     let es: EventSource | null = null;
     let poll: number | undefined;
+    let personal: number | undefined;
 
     const join = async () => {
       const res = await fetch("/api/join", {
@@ -192,6 +193,17 @@ export function GameApp({ boardKey }: { boardKey: string }) {
         } catch {
           startPoll();
         }
+        // Shared websocket snapshots omit the personal charge clock.
+        // Refresh it so regeneration and presence stay current while watching.
+        personal = window.setInterval(() => {
+          if (closed) return;
+          void fetch(`/api/state?board=${encodeURIComponent(boardKey)}&player=${encodeURIComponent(pid.current)}`)
+            .then((r) => r.json())
+            .then((data: Snapshot) => {
+              if (!closed && data.version) applySnap(data);
+            })
+            .catch(() => undefined);
+        }, 1000);
       })
       .catch((err: Error) => setError(err.message));
 
@@ -213,6 +225,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
       ws?.close();
       es?.close();
       if (poll) window.clearInterval(poll);
+      if (personal) window.clearInterval(personal);
       window.clearInterval(metaTimer);
     };
   }, [ready, team, entered, boardKey, applySnap]);
