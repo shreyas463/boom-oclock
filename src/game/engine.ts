@@ -80,6 +80,15 @@ export function placeCharge(board: Board, x: number, y: number, team: TeamId, si
   return next;
 }
 
+export function placeChargeInPlace(board: Board, x: number, y: number, team: TeamId, size = BOARD_SIZE): void {
+  if (!canPlace(board, x, y, team, size)) {
+    throw new Error("illegal placement");
+  }
+  const cell = board[idx(x, y, size)];
+  cell.team = team;
+  cell.charge += 1;
+}
+
 function ownerAfterWave(
   current: TeamId | null,
   incoming: Map<TeamId, number>,

@@ -16,7 +16,7 @@ import {
   countTiles,
   emptyBoard,
   idx,
-  placeCharge,
+  placeChargeInPlace,
   resolveDetonation,
   type Board,
 } from "../game/engine";
@@ -520,7 +520,7 @@ function applyBotMoves(live: LiveBoard, t: number): void {
   }
   const x = pick % BOARD_SIZE;
   const y = Math.floor(pick / BOARD_SIZE);
-  live.board = placeCharge(live.board, x, y, bot.code);
+  placeChargeInPlace(live.board, x, y, bot.code);
   live.recent.unshift({ x, y, team: bot.code, at: t });
   live.recent = live.recent.slice(0, 12);
   bump(live);
@@ -790,7 +790,7 @@ export async function place(opts: {
   }
   player.charges -= 1;
   if (player.charges === MAX_CHARGES - 1) player.chargeAt = t;
-  live.board = placeCharge(live.board, x, y, player.country);
+  placeChargeInPlace(live.board, x, y, player.country);
   live.placements.push({ playerId: player.id, team: player.country, x, y });
   live.recent.unshift({ x, y, team: player.country, at: t });
   live.recent = live.recent.slice(0, 12);
