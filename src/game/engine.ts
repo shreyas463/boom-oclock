@@ -1,0 +1,229 @@
+import { BOARD_SIZE, CELL_COUNT } from "./constants";
+
+export type TeamId = string;
+
+export type Cell = {
+  team: TeamId | null;
+  charge: number;
+};
+
+export type Board = Cell[];
+
+export type Blast = {
+  x: number;
+  y: number;
+  team: TeamId;
+};
+
+export type Wave = {
+  index: number;
+  blasts: Blast[];
+  /** Board snapshot after this wave resolves. */
+  board: Board;
+};
+
+export type DetonationResult = {
+  waves: Wave[];
+  board: Board;
+  tilesFlipped: number;
+  biggestChain: number;
+  chainBySeed: Record<string, number>;
+};
+
+export function idx(x: number, y: number, size = BOARD_SIZE): number {
+  return y * size + x;
+}
+
+export function coords(i: number, size = BOARD_SIZE): { x: number; y: number } {
+  return { x: i % size, y: Math.floor(i / size) };
+}
+
+export function neighbors(x: number, y: number, size = BOARD_SIZE): Array<{ x: number; y: number }> {
+  const out: Array<{ x: number; y: number }> = [];
+  if (x > 0) out.push({ x: x - 1, y });
+  if (x < size - 1) out.push({ x: x + 1, y });
+  if (y > 0) out.push({ x, y: y - 1 });
+  if (y < size - 1) out.push({ x, y: y + 1 });
+  return out;
+}
+
+export function criticalMass(x: number, y: number, size = BOARD_SIZE): number {
+  return neighbors(x, y, size).length;
+}
+
+export function emptyBoard(size = BOARD_SIZE): Board {
+  return Array.from({ length: size * size }, () => ({ team: null, charge: 0 }));
+}
+
+export function cloneBoard(board: Board): Board {
+  return board.map((c) => ({ team: c.team, charge: c.charge }));
+}
+
+export function isArmed(cell: Cell, x: number, y: number, size = BOARD_SIZE): boolean {
+  return cell.charge > 0 && cell.charge >= criticalMass(x, y, size);
+}
+
+export function canPlace(board: Board, x: number, y: number, team: TeamId, size = BOARD_SIZE): boolean {
+  if (x < 0 || y < 0 || x >= size || y >= size) return false;
+  const cell = board[idx(x, y, size)];
+  return cell.team === null || cell.team === team;
+}
+
+export function placeCharge(board: Board, x: number, y: number, team: TeamId, size = BOARD_SIZE): Board {
+  if (!canPlace(board, x, y, team, size)) {
+    throw new Error("illegal placement");
+  }
+  const next = cloneBoard(board);
+  const cell = next[idx(x, y, size)];
+  cell.team = team;
+  cell.charge += 1;
+  return next;
+}
+
+function ownerAfterWave(
+  current: TeamId | null,
+  incoming: Map<TeamId, number>,
+): TeamId | null {
+  if (incoming.size === 0) return current;
+  let best = 0;
+  for (const n of incoming.values()) best = Math.max(best, n);
+  const leaders = [...incoming.entries()].filter(([, n]) => n === best).map(([t]) => t);
+  if (leaders.length === 1) return leaders[0];
+  if (current && leaders.includes(current)) return current;
+  return leaders.sort()[0] ?? current;
+}
+
+/**
+ * Resolve Chain Reaction until the board is stable.
+ * Waves are simultaneous: every armed cell blasts in the same wave.
+ * A blast spends `criticalMass` charge, keeps any remainder, and sends one
+ * orb to each neighbor, converting that neighbor.
+ * If several teams hit the same cell in one wave, the team that sent the most
+ * orbs takes it. Ties keep the current owner when that owner is tied, otherwise
+ * the lexicographically smallest team id wins. That rule is deterministic.
+ */
+export function resolveDetonation(
+  input: Board,
+  size = BOARD_SIZE,
+  seeds?: Array<TeamId | null>,
+): DetonationResult {
+  let board = cloneBoard(input);
+  const waves: Wave[] = [];
+  const seedOwner = seeds ? seeds.slice() : board.map((c) => c.team);
+  const chainBySeed: Record<string, number> = {};
+  let biggestChain = 0;
+  let guard = 0;
+
+  while (guard++ < 10_000) {
+    const blasts: Blast[] = [];
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const cell = board[idx(x, y, size)];
+        if (cell.team && isArmed(cell, x, y, size)) {
+          blasts.push({ x, y, team: cell.team });
+        }
+      }
+    }
+    if (blasts.length === 0) break;
+
+    const next = cloneBoard(board);
+    const incoming = new Map<number, Map<TeamId, number>>();
+    const seedHits = new Map<number, Set<string>>();
+
+    for (const blast of blasts) {
+      const i = idx(blast.x, blast.y, size);
+      const crit = criticalMass(blast.x, blast.y, size);
+      next[i].charge -= crit;
+      if (next[i].charge <= 0) {
+        next[i].charge = 0;
+        next[i].team = null;
+      }
+      const seedKey = `${blast.x},${blast.y}`;
+      const lineage = seedOwner[i] ?? blast.team;
+      chainBySeed[lineage] = (chainBySeed[lineage] ?? 0) + 1;
+      biggestChain = Math.max(biggestChain, chainBySeed[lineage]);
+      void seedKey;
+
+      for (const n of neighbors(blast.x, blast.y, size)) {
+        const ni = idx(n.x, n.y, size);
+        let bag = incoming.get(ni);
+        if (!bag) {
+          bag = new Map();
+          incoming.set(ni, bag);
+        }
+        bag.set(blast.team, (bag.get(blast.team) ?? 0) + 1);
+        let seedsHit = seedHits.get(ni);
+        if (!seedsHit) {
+          seedsHit = new Set();
+          seedHits.set(ni, seedsHit);
+        }
+        seedsHit.add(lineage);
+      }
+    }
+
+    for (const [ni, bag] of incoming) {
+      const cell = next[ni];
+      let add = 0;
+      for (const n of bag.values()) add += n;
+      cell.charge += add;
+      cell.team = ownerAfterWave(cell.team, bag);
+      const hits = seedHits.get(ni);
+      if (hits && hits.size > 0) {
+        seedOwner[ni] = [...hits].sort()[0];
+      }
+    }
+
+    board = next;
+    waves.push({ index: waves.length, blasts, board: cloneBoard(board) });
+  }
+
+  let tilesFlipped = 0;
+  for (let i = 0; i < board.length; i++) {
+    if (board[i].team && board[i].team !== input[i].team) tilesFlipped++;
+  }
+
+  return { waves, board, tilesFlipped, biggestChain, chainBySeed };
+}
+
+export function countTiles(board: Board): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const cell of board) {
+    if (!cell.team) continue;
+    counts[cell.team] = (counts[cell.team] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export function encodeBoard(board: Board, teamIndex: Map<TeamId, number>): Uint8Array {
+  const out = new Uint8Array(board.length * 2);
+  for (let i = 0; i < board.length; i++) {
+    const team = board[i].team;
+    out[i * 2] = team ? (teamIndex.get(team) ?? 0) : 0;
+    out[i * 2 + 1] = Math.min(255, board[i].charge);
+  }
+  return out;
+}
+
+export function decodeBoard(bytes: Uint8Array, teams: TeamId[]): Board {
+  const board: Board = [];
+  for (let i = 0; i < bytes.length; i += 2) {
+    const t = bytes[i];
+    board.push({
+      team: t === 0 ? null : (teams[t] ?? null),
+      charge: bytes[i + 1],
+    });
+  }
+  return board;
+}
+
+export function diffBoard(prev: Board, next: Board): number[] {
+  const diff: number[] = [];
+  for (let i = 0; i < next.length; i++) {
+    if (prev[i].team !== next[i].team || prev[i].charge !== next[i].charge) {
+      diff.push(i);
+    }
+  }
+  return diff;
+}
+
+export { CELL_COUNT };
