@@ -15,6 +15,12 @@ type Props = {
   fitSignal?: number;
 };
 
+function defaultScale(width: number, height: number, size: number): number {
+  const fit = Math.min(width, height) / (size + 1);
+  const minTile = width < 700 ? 22 : 20;
+  return Math.max(fit, minTile);
+}
+
 export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fitSignal = 0 }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const view = useRef({ scale: 1, ox: 0, oy: 0, ready: false });
@@ -23,9 +29,11 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
   const cellsRef = useRef(cells);
   const teamsRef = useRef(teams);
   const pulseRef = useRef(armedPulse);
+  const dirty = useRef(true);
   cellsRef.current = cells;
   teamsRef.current = teams;
   pulseRef.current = armedPulse;
+  dirty.current = true;
 
   useEffect(() => {
     const canvas = ref.current;
@@ -33,21 +41,27 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
     const parent = canvas.parentElement;
     if (!parent) return;
 
+    const fitView = (width: number, height: number) => {
+      const scale = defaultScale(width, height, size);
+      view.current.scale = scale;
+      view.current.ox = (width - size * scale) / 2;
+      view.current.oy = (height - size * scale) / 2;
+      view.current.ready = true;
+    };
+
     const draw = () => {
       const rect = parent.getBoundingClientRect();
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      const nextW = Math.max(1, Math.floor(rect.width * dpr));
+      const nextH = Math.max(1, Math.floor(rect.height * dpr));
+      if (canvas.width !== nextW || canvas.height !== nextH) {
+        canvas.width = nextW;
+        canvas.height = nextH;
+      }
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (!view.current.ready) {
-        const fit = Math.min(rect.width, rect.height) / (size + 1);
-        view.current.scale = Math.max(fit, rect.width < 700 ? 18 : 16);
-        view.current.ox = (rect.width - size * view.current.scale) / 2;
-        view.current.oy = (rect.height - size * view.current.scale) / 2;
-        view.current.ready = true;
-      }
+      if (!view.current.ready) fitView(rect.width, rect.height);
       const { scale, ox, oy } = view.current;
       const board = cellsRef.current;
       const palette = teamsRef.current;
@@ -63,34 +77,28 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
           const py = oy + y * scale;
           if (px > rect.width || py > rect.height || px + scale < 0 || py + scale < 0) continue;
           const team = teamIdx ? palette[teamIdx - 1] : null;
+          const armed = charge >= criticalMass(x, y, size) && charge > 0;
           ctx.fillStyle = team ? team.color : "#221c18";
           ctx.fillRect(px + 0.5, py + 0.5, scale - 1, scale - 1);
-          ctx.strokeStyle = "#3a2c22";
-          ctx.lineWidth = 1;
+          if (armed) {
+            ctx.fillStyle = "rgba(255, 244, 194, 0.28)";
+            ctx.fillRect(px + 0.5, py + 0.5, scale - 1, scale - 1);
+          }
+          ctx.strokeStyle = armed ? "#fff4c2" : "#3a2c22";
+          ctx.lineWidth = armed ? 2 : 1;
           ctx.strokeRect(px + 0.5, py + 0.5, scale - 1, scale - 1);
-          const armed = charge >= criticalMass(x, y, size) && charge > 0;
           if (armed && pulseRef.current) {
             const wobble = Math.sin(t / 70 + x + y) * Math.min(2, scale * 0.06);
-            ctx.strokeStyle = "#fff4c2";
+            ctx.strokeStyle = "#ffffff";
             ctx.lineWidth = 2;
             ctx.strokeRect(px + 1 + wobble, py + 1, scale - 2, scale - 2);
           }
           if (charge > 0 && scale >= 12) {
-            ctx.fillStyle = "#140c08";
-            const dots = Math.min(charge, 4);
-            const r = Math.max(1.2, scale * 0.08);
-            for (let d = 0; d < dots; d++) {
-              const dx = px + scale * (0.28 + (d % 2) * 0.4);
-              const dy = py + scale * (0.32 + Math.floor(d / 2) * 0.36);
-              ctx.beginPath();
-              ctx.arc(dx, dy, r, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            if (charge > 4 && scale >= 18) {
-              ctx.fillStyle = "#fff";
-              ctx.font = `${Math.floor(scale * 0.38)}px sans-serif`;
-              ctx.fillText(String(charge), px + 2, py + scale - 3);
-            }
+            ctx.fillStyle = armed ? "#140c08" : "#140c08";
+            ctx.font = `700 ${Math.max(10, Math.floor(scale * 0.46))}px sans-serif`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(String(charge), px + scale / 2, py + scale / 2 + 0.5);
           }
         }
       }
@@ -98,7 +106,10 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
 
     let raf = 0;
     const loop = () => {
-      draw();
+      if (dirty.current || pulseRef.current) {
+        draw();
+        dirty.current = false;
+      }
       raf = requestAnimationFrame(loop);
     };
     loop();
@@ -107,17 +118,18 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
     const ro = new ResizeObserver(() => {
       const rect = parent.getBoundingClientRect();
       if (rect.width === lastW && rect.height === lastH) return;
-      const first = lastW === 0 && lastH === 0;
       lastW = rect.width;
       lastH = rect.height;
-      if (!first) view.current.ready = false;
+      fitView(rect.width, rect.height);
+      dirty.current = true;
     });
     ro.observe(parent);
 
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const factor = event.deltaY > 0 ? 0.92 : 1.08;
-      view.current.scale = Math.min(42, Math.max(6, view.current.scale * factor));
+      view.current.scale = Math.min(42, Math.max(10, view.current.scale * factor));
+      dirty.current = true;
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
 
@@ -127,6 +139,10 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
       canvas.removeEventListener("wheel", onWheel);
     };
   }, [size]);
+
+  useEffect(() => {
+    dirty.current = true;
+  }, [cells, teams, armedPulse]);
 
   useEffect(() => {
     if (!fitSignal) return;
@@ -139,6 +155,7 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
     view.current.ox = (rect.width - size * fit) / 2;
     view.current.oy = (rect.height - size * fit) / 2;
     view.current.ready = true;
+    dirty.current = true;
   }, [fitSignal, size]);
 
   function cellAt(clientX: number, clientY: number): { x: number; y: number } | null {
@@ -170,7 +187,8 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
           const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
           if (drag.current.dist) {
             const factor = dist / drag.current.dist;
-            view.current.scale = Math.min(42, Math.max(6, view.current.scale * factor));
+            view.current.scale = Math.min(42, Math.max(10, view.current.scale * factor));
+            dirty.current = true;
           }
           drag.current.dist = dist;
           drag.current.moved = true;
@@ -184,6 +202,7 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
           view.current.oy += e.clientY - drag.current.y;
           drag.current.x = e.clientX;
           drag.current.y = e.clientY;
+          dirty.current = true;
         }
       }}
       onPointerUp={(e) => {
