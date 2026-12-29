@@ -153,6 +153,8 @@ select, input[type="search"] {
   gap: 8px;
 }
 .charges { display: flex; gap: 6px; align-items: center; }
+.dock-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dock-actions .btn { min-height: 40px; font-size: 16px; width: 100%; }
 .pip {
   width: 18px; height: 18px; border-radius: 50%;
   border: 2px solid var(--hazard);
@@ -286,5 +288,6 @@ select, input[type="search"] {
   .stage { min-height: 0; min-width: 0; height: 100%; width: 100%; }
   .dock { overflow: auto; min-width: 0; border-top: 0; border-left: 1px solid var(--line); }
   .charges { flex-wrap: wrap; }
+  .dock-actions { grid-template-columns: 1fr; }
   .standings { flex-wrap: wrap; overflow: visible; }
 }

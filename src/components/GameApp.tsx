@@ -492,20 +492,20 @@ export function GameApp({ boardKey }: { boardKey: string }) {
               <span key={i} className={`pip ${i < shownCharges ? "on" : ""}`} />
             ))}
             <span className="meta">CHARGES</span>
+          </div>
+          <div className="dock-actions">
             <button
               className="btn secondary"
-              style={{ marginLeft: "auto", minHeight: 36, fontSize: 16 }}
               onClick={() => {
                 const next = !sound;
                 setSound(next);
                 localStorage.setItem(STORE_SOUND, next ? "1" : "0");
               }}
             >
-              {sound ? "BLAST SOUNDS ON" : "BLAST SOUNDS OFF"}
+              {sound ? "BLASTS ON" : "MUTE BLASTS"}
             </button>
             <button
               className="btn secondary"
-              style={{ minHeight: 36, fontSize: 16 }}
               onClick={() => {
                 setEntered(false);
                 setSnap(null);
