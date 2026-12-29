@@ -629,7 +629,7 @@ export async function joinBoard(opts: {
   }
   const country = countryByCode(opts.country);
   if (!country) throw Object.assign(new Error("Unknown country"), { status: 400 });
-  if (!allow(`join:${opts.ip}`, 30, 60_000)) {
+  if (!allow(`join:${opts.playerId}`, 12, 60_000) || !allow(`join-ip:${opts.ip}`, 600, 60_000)) {
     throw Object.assign(new Error("Slow down"), { status: 429 });
   }
   const live = await getLive(opts.boardId);
@@ -664,7 +664,7 @@ export async function place(opts: {
   y: number;
   ip: string;
 }) {
-  if (!allow(`place:${opts.playerId}`, 8, 2_000) || !allow(`ip:${opts.ip}`, 40, 2_000)) {
+  if (!allow(`place:${opts.playerId}`, 8, 2_000) || !allow(`ip:${opts.ip}`, 2_000, 2_000)) {
     throw Object.assign(new Error("Too many placements"), { status: 429 });
   }
   const live = await getLive(opts.boardId);
@@ -701,7 +701,7 @@ export async function createPrivateBoard(roundMinutes: number, ip: string) {
   if (![2, 5, 10].includes(roundMinutes)) {
     throw Object.assign(new Error("Round length must be 2, 5, or 10 minutes"), { status: 400 });
   }
-  if (!allow(`priv:${ip}`, 8, 60_000)) {
+  if (!allow(`priv:${ip}`, 40, 60_000)) {
     throw Object.assign(new Error("Slow down"), { status: 429 });
   }
   await ensureLoaded();
