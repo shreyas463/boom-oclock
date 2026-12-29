@@ -204,7 +204,7 @@ select, input[type="search"] {
 }
 .fitbtn {
   position: absolute;
-  right: 8px;
+  left: 8px;
   top: 8px;
   min-height: 36px;
   font-size: 14px;
