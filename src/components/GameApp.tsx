@@ -179,6 +179,8 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             ws = new WebSocket(`${proto}://${location.host}/ws?board=${encodeURIComponent(boardKey)}&player=${encodeURIComponent(pid.current)}`);
             ws.onopen = () => {
               attempt = 0;
+              es?.close();
+              es = null;
             };
             ws.onmessage = (ev) => {
               const data = JSON.parse(String(ev.data)) as Snapshot;
