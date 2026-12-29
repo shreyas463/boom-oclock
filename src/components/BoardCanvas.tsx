@@ -95,7 +95,7 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
           }
           if (charge > 0 && scale >= 12) {
             ctx.fillStyle = armed ? "#140c08" : "#140c08";
-            ctx.font = `700 ${Math.max(10, Math.floor(scale * 0.46))}px sans-serif`;
+            ctx.font = `700 ${Math.max(9, Math.floor(scale * 0.5))}px sans-serif`;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillText(String(charge), px + scale / 2, py + scale / 2 + 0.5);
