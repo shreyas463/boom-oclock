@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Bebas_Neue, Barlow_Condensed } from "next/font/google";
+import { Bebas_Neue, Outfit } from "next/font/google";
 import "./globals.css";
 
 const display = Bebas_Neue({
@@ -8,15 +8,14 @@ const display = Bebas_Neue({
   variable: "--font-display",
 });
 
-const body = Barlow_Condensed({
-  weight: ["400", "600", "700"],
+const body = Outfit({
   subsets: ["latin"],
   variable: "--font-body",
 });
 
 export const metadata: Metadata = {
   title: "Boom O'Clock",
-  description: "One shared board. Ten minutes. Then the whole internet detonates at once.",
+  description: "Pick a country, tap tiles, and see who owns the board when the clock hits zero.",
 };
 
 

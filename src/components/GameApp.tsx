@@ -105,6 +105,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
   const [invite, setInvite] = useState("");
   const [fitSignal, setFitSignal] = useState(0);
   const [howto, setHowto] = useState(false);
+  const [lobby, setLobby] = useState<null | { phase: string; phaseEndsAt: number; serverNow: number; playersOnline: number; roundNumber: number; fetchedAt: number }>(null);
   const [history, setHistory] = useState<Array<{ id: string; roundNumber: number; winner: string | null; biggestChain: number }>>([]);
   const [leaders, setLeaders] = useState<Array<{ team: string; wins: number; tiles: number }>>([]);
   const [now, setNow] = useState(Date.now());
@@ -254,6 +255,34 @@ export function GameApp({ boardKey }: { boardKey: string }) {
   }, []);
 
   useEffect(() => {
+    if (!ready || entered) return;
+    let stop = false;
+    const load = () => {
+      void fetch(`/api/state?board=${encodeURIComponent(boardKey)}`)
+        .then((r) => r.json())
+        .then((data: Snapshot) => {
+          if (!stop && data.phaseEndsAt) {
+            setLobby({
+              phase: data.phase,
+              phaseEndsAt: data.phaseEndsAt,
+              serverNow: data.serverNow,
+              playersOnline: data.playersOnline,
+              roundNumber: data.roundNumber,
+              fetchedAt: Date.now(),
+            });
+          }
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const t = window.setInterval(load, 4000);
+    return () => {
+      stop = true;
+      window.clearInterval(t);
+    };
+  }, [ready, entered, boardKey]);
+
+  useEffect(() => {
     if (!snap || snap.phase === "countdown" || snap.result?.you || !pid.current) return;
     void fetch(`/api/state?board=${encodeURIComponent(boardKey)}&player=${encodeURIComponent(pid.current)}`)
       .then((r) => r.json())
@@ -371,12 +400,22 @@ export function GameApp({ boardKey }: { boardKey: string }) {
     window.open(intent, "_blank", "noopener,noreferrer");
   }
 
-  if (!ready) return <main className="manifesto"><p>Loading the fuse…</p></main>;
+  if (!ready) {
+    return (
+      <main className="boot">
+        <div className="boot-mark display">BOOM O&apos;CLOCK</div>
+        <div className="boot-bar" aria-hidden="true" />
+        <p>Loading the board</p>
+      </main>
+    );
+  }
 
   if (entered && !snap) {
     return (
-      <main className="manifesto">
-        <p>{error ? "Could not open this board." : "Arming the board…"}</p>
+      <main className="boot">
+        <div className="boot-mark display">BOOM O&apos;CLOCK</div>
+        {error ? null : <div className="boot-bar" aria-hidden="true" />}
+        <p>{error ? "Could not open this board." : "Opening the board"}</p>
         {error ? <p role="alert">{error}</p> : null}
         {error ? <a className="btn secondary" href="/" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none", width: "fit-content" }}>BACK TO THE PUBLIC BOARD</a> : null}
       </main>
@@ -384,57 +423,108 @@ export function GameApp({ boardKey }: { boardKey: string }) {
   }
 
   if (!entered || !snap) {
+    const lobbyClock = (() => {
+      if (!lobby) return "--:--";
+      const left = lobby.phaseEndsAt - lobby.serverNow - (now - lobby.fetchedAt);
+      const s = Math.ceil(Math.max(0, left) / 1000);
+      return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+    })();
     return (
-      <main className="manifesto">
-        <div className="kicker">GLOBAL COUNTDOWN</div>
-        <h1 className="display">BOOM<br />O&apos;CLOCK</h1>
-        <p>The whole internet loads one board. You get a handful of charges. Nothing blows until the clock hits zero.</p>
-        <p className="rules">Then every armed tile detonates at once. Chains jump. Colors flip. The team with the most tiles takes the round.</p>
-        <div className="panel">
-          <label htmlFor="country">YOUR TEAM</label>
-          <div className="row" style={{ marginBottom: 8 }}>
-            <span style={{ fontSize: 32 }}>{chosen?.flag}</span>
-            <strong>{chosen?.name}</strong>
+      <main className="landing">
+        <section className="landing-hero">
+          <div className="hero-copy">
+            <div className="kicker">ONE BOARD · EVERYONE PLAYS</div>
+            <h1 className="display">BOOM<br />O&apos;CLOCK</h1>
+            <p className="lede">Pick a country. Tap tiles. When the clock hits zero, the country with the most tiles wins.</p>
+            <div className="live-strip" aria-live="polite">
+              <div>
+                <span className="meta">NEXT BLAST</span>
+                <b>{lobby?.phase === "countdown" ? lobbyClock : lobby?.phase === "detonating" ? "NOW" : lobby ? "SOON" : "--:--"}</b>
+              </div>
+              <div>
+                <span className="meta">PLAYING NOW</span>
+                <b>{lobby ? lobby.playersOnline : "—"}</b>
+              </div>
+              <div>
+                <span className="meta">ROUND</span>
+                <b>{lobby ? lobby.roundNumber : "—"}</b>
+              </div>
+            </div>
           </div>
-          <input id="country-search" type="search" placeholder="Search countries" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <select id="country" className="sr-only" value={team ?? "US"} onChange={(e) => setTeam(e.target.value)} aria-hidden="true" tabIndex={-1}>
-            {COUNTRIES.map((c) => (
-              <option key={c.code} value={c.code}>{c.flag} {c.name}</option>
-            ))}
-          </select>
-          <div className="picker" role="listbox" aria-label="Countries">
-            {filtered.map((c) => (
-              <button
-                key={c.code}
-                type="button"
-                role="option"
-                aria-selected={c.code === team}
-                className={`picker-option ${c.code === team ? "on" : ""}`}
-                onClick={() => setTeam(c.code)}
-              >
-                <span>{c.flag}</span>
-                <span>{c.name}</span>
-                <span className="meta">{c.code}</span>
-              </button>
+          <div className="hero-board" aria-hidden="true">
+            {Array.from({ length: 48 }).map((_, i) => (
+              <span key={i} className={`hero-tile t${i % 6}`} />
             ))}
           </div>
-          <div className="row" style={{ marginTop: 12 }}>
-            <button className="btn" onClick={() => void enter()}>ENTER THE BOARD</button>
+        </section>
+
+        <ol className="steps">
+          <li>
+            <span>1</span>
+            <div>
+              <strong>Pick a country</strong>
+              <p>That country is your team for the round.</p>
+            </div>
+          </li>
+          <li>
+            <span>2</span>
+            <div>
+              <strong>Tap tiles</strong>
+              <p>You get 5 taps. A tap adds one charge to an empty tile or your own tile.</p>
+            </div>
+          </li>
+          <li>
+            <span>3</span>
+            <div>
+              <strong>Wait for zero</strong>
+              <p>Nothing explodes until then. At zero, charged tiles blow up and take neighboring tiles. Most tiles wins.</p>
+            </div>
+          </li>
+        </ol>
+
+        <div className="landing-grid">
+          <div className="panel">
+            <label htmlFor="country-search">YOUR COUNTRY</label>
+            <div className="chosen">
+              <span>{chosen?.flag}</span>
+              <strong>{chosen?.name}</strong>
+            </div>
+            <input id="country-search" type="search" placeholder="Search countries" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <select id="country" className="sr-only" value={team ?? "US"} onChange={(e) => setTeam(e.target.value)} aria-hidden="true" tabIndex={-1}>
+              {COUNTRIES.map((c) => (
+                <option key={c.code} value={c.code}>{c.flag} {c.name}</option>
+              ))}
+            </select>
+            <div className="picker" role="listbox" aria-label="Countries">
+              {filtered.map((c) => (
+                <button
+                  key={c.code}
+                  type="button"
+                  role="option"
+                  aria-selected={c.code === team}
+                  className={`picker-option ${c.code === team ? "on" : ""}`}
+                  onClick={() => setTeam(c.code)}
+                >
+                  <span>{c.flag}</span>
+                  <span>{c.name}</span>
+                  <span className="meta">{c.code}</span>
+                </button>
+              ))}
+            </div>
+            <button className="btn enter" onClick={() => void enter()}>ENTER THE BOARD</button>
+            {error ? <p role="alert">{error}</p> : null}
           </div>
-          {error ? <p role="alert">{error}</p> : null}
-        </div>
-        <div className="panel">
-          <label htmlFor="minutes">PRIVATE BOARD</label>
-          <p className="rules">Same rules, your group chat, your clock.</p>
-          <select id="minutes" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
-            <option value={2}>2 minutes</option>
-            <option value={5}>5 minutes</option>
-            <option value={10}>10 minutes</option>
-          </select>
-          <div className="row" style={{ marginTop: 8 }}>
-            <button className="btn secondary" onClick={() => void makePrivate()}>CREATE INVITE LINK</button>
+          <div className="panel">
+            <label htmlFor="minutes">PLAY WITH FRIENDS</label>
+            <p className="rules">Make a private board and send the link. Same game, your own clock.</p>
+            <select id="minutes" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+              <option value={2}>2 minutes</option>
+              <option value={5}>5 minutes</option>
+              <option value={10}>10 minutes</option>
+            </select>
+            <button className="btn secondary enter" onClick={() => void makePrivate()}>CREATE INVITE LINK</button>
+            {invite ? <p><a className="invite" href={invite}>{invite}</a></p> : null}
           </div>
-          {invite ? <p><a className="invite" href={invite}>{invite}</a></p> : null}
         </div>
       </main>
     );
@@ -558,9 +648,9 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             <div className="kicker">FIRST ROUND</div>
             <h2 id="howto-title" className="display">HOW TO PLAY</h2>
             <ol className="howto-steps">
-              <li>Tap an empty tile or your own color to spend a charge.</li>
-              <li>Nothing explodes until the clock hits zero.</li>
-              <li>Armed tiles glow. At zero they chain and flip the board.</li>
+              <li>Tap an empty tile or a tile your country already owns.</li>
+              <li>You have 5 taps. They refill slowly.</li>
+              <li>When the clock hits zero, charged tiles explode and the country with the most tiles wins.</li>
             </ol>
             <button
               className="btn"
