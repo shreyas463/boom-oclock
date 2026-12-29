@@ -96,6 +96,7 @@ select, input[type="search"] {
 .meta { color: var(--muted); font-size: 15px; text-transform: uppercase; letter-spacing: 0.08em; }
 .brand { font-family: var(--font-display), Impact, sans-serif; font-size: 28px; line-height: 1; }
 
+.playgrid { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .stage { position: relative; flex: 1; min-height: 0; background: #050403; touch-action: none; }
 .stage canvas { width: 100%; height: 100%; display: block; }
 
