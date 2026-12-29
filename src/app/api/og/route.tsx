@@ -4,6 +4,9 @@ import { getRound } from "@/server/game";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const SIZE = 48;
+const CELL = 8;
+
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const roundId = url.searchParams.get("round");
@@ -14,6 +17,9 @@ export async function GET(req: Request) {
     ? `Round ${round.round_number} · chain ${round.biggest_chain} · ${round.tiles_flipped} tiles flipped`
     : "One board. Ten minutes. Then everything detonates.";
 
+  const cells = round?.final_cells ?? [];
+  const teams = round?.teams ?? [];
+
   return new ImageResponse(
     (
       <div
@@ -21,16 +27,34 @@ export async function GET(req: Request) {
           width: "100%",
           height: "100%",
           display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
+          alignItems: "center",
+          justifyContent: "space-between",
           background: "#090807",
           color: "#f6f0e6",
-          padding: 64,
+          padding: 48,
         }}
       >
-        <div style={{ color: "#ffb703", fontSize: 28, letterSpacing: 6 }}>BOOM O&apos;CLOCK</div>
-        <div style={{ fontSize: 72, lineHeight: 1, marginTop: 16 }}>{title}</div>
-        <div style={{ fontSize: 32, marginTop: 18, color: "#cbbba8" }}>{subtitle}</div>
+        <div style={{ display: "flex", flexDirection: "column", width: 620 }}>
+          <div style={{ color: "#ffb703", fontSize: 28, letterSpacing: 6 }}>BOOM O&apos;CLOCK</div>
+          <div style={{ fontSize: 64, lineHeight: 1, marginTop: 16 }}>{title}</div>
+          <div style={{ fontSize: 28, marginTop: 18, color: "#cbbba8" }}>{subtitle}</div>
+        </div>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            width: SIZE * CELL,
+            height: SIZE * CELL,
+            background: "#050403",
+            border: "2px solid #3a2c22",
+          }}
+        >
+          {Array.from({ length: SIZE * SIZE }).map((_, i) => {
+            const teamIdx = cells[i * 2] ?? 0;
+            const color = teamIdx ? (teams[teamIdx - 1]?.color ?? "#221c18") : "#221c18";
+            return <div key={i} style={{ width: CELL, height: CELL, background: color }} />;
+          })}
+        </div>
       </div>
     ),
     {
