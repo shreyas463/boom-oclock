@@ -502,7 +502,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
                 localStorage.setItem(STORE_SOUND, next ? "1" : "0");
               }}
             >
-              {sound ? "BLASTS ON" : "MUTE BLASTS"}
+              {sound ? "BLASTS ON" : "BLASTS MUTED"}
             </button>
             <button
               className="btn secondary"
