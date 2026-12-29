@@ -104,6 +104,12 @@ type Hub = {
 
 const hub = globalThis as unknown as { __boom?: Hub };
 
+const readCache = {
+  history: new Map<string, { at: number; value: RoundSummary[] }>(),
+  leaderboard: null as null | { at: number; value: Array<{ team: string; wins: number; tiles: number }> },
+  rounds: new Map<string, unknown>(),
+};
+
 function getHub(): Hub {
   if (!hub.__boom) {
     hub.__boom = {
@@ -556,6 +562,8 @@ async function finishDetonation(live: LiveBoard): Promise<void> {
   );
   bump(live);
   await persist(live);
+  readCache.history.delete(live.id);
+  if (live.id === PUBLIC_BOARD_ID) readCache.leaderboard = null;
 }
 
 async function advance(live: LiveBoard): Promise<void> {
@@ -817,6 +825,8 @@ export async function resolveBoardId(codeOrId: string): Promise<string> {
 
 export async function history(boardId: string): Promise<RoundSummary[]> {
   await ensureLoaded();
+  const cached = readCache.history.get(boardId);
+  if (cached && now() - cached.at < 5_000) return cached.value;
   const rows = await sql<{
     id: string;
     round_number: number;
@@ -830,7 +840,7 @@ export async function history(boardId: string): Promise<RoundSummary[]> {
      from rounds where board_id = $1 order by created_at desc limit 20`,
     [boardId],
   );
-  return rows.map((r) => ({
+  const rounds = rows.map((r) => ({
     id: r.id,
     roundNumber: r.round_number,
     winner: r.winner,
@@ -839,10 +849,13 @@ export async function history(boardId: string): Promise<RoundSummary[]> {
     biggestChain: r.biggest_chain,
     createdAt: r.created_at,
   }));
+  readCache.history.set(boardId, { at: now(), value: rounds });
+  return rounds;
 }
 
 export async function leaderboard(): Promise<Array<{ team: string; wins: number; tiles: number }>> {
   await ensureLoaded();
+  if (readCache.leaderboard && now() - readCache.leaderboard.at < 15_000) return readCache.leaderboard.value;
   const rows = await sql<{ winner: string | null; standings: Array<{ team: string; tiles: number }> }>(
     `select winner, standings from rounds where board_id = $1`,
     [PUBLIC_BOARD_ID],
@@ -861,11 +874,27 @@ export async function leaderboard(): Promise<Array<{ team: string; wins: number;
       map.set(row.winner, cur);
     }
   }
-  return [...map.values()].sort((a, b) => b.wins - a.wins || b.tiles - a.tiles).slice(0, 20);
+  const teams = [...map.values()].sort((a, b) => b.wins - a.wins || b.tiles - a.tiles).slice(0, 20);
+  readCache.leaderboard = { at: now(), value: teams };
+  return teams;
 }
 
 export async function getRound(id: string) {
   await ensureLoaded();
+  const cached = readCache.rounds.get(id);
+  if (cached) return cached as Awaited<ReturnType<typeof loadRound>>;
+  const round = await loadRound(id);
+  if (round) {
+    if (readCache.rounds.size > 200) {
+      const first = readCache.rounds.keys().next().value;
+      if (first) readCache.rounds.delete(first);
+    }
+    readCache.rounds.set(id, round);
+  }
+  return round;
+}
+
+async function loadRound(id: string) {
   const rows = await sql<{
     id: string;
     board_id: string;

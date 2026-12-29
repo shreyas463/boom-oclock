@@ -33,6 +33,10 @@ export async function GET(req: Request) {
         <div style={{ fontSize: 32, marginTop: 18, color: "#cbbba8" }}>{subtitle}</div>
       </div>
     ),
-    { width: 1200, height: 630 },
+    {
+      width: 1200,
+      height: 630,
+      headers: { "cache-control": round ? "public, max-age=3600" : "public, max-age=60" },
+    },
   );
 }
