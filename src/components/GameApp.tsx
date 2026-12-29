@@ -392,11 +392,27 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             <strong>{chosen?.name}</strong>
           </div>
           <input id="country-search" type="search" placeholder="Search countries" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <select id="country" value={team ?? "US"} onChange={(e) => setTeam(e.target.value)} size={6} style={{ marginTop: 8, height: 160 }}>
-            {filtered.map((c) => (
+          <select id="country" className="sr-only" value={team ?? "US"} onChange={(e) => setTeam(e.target.value)} aria-hidden="true" tabIndex={-1}>
+            {COUNTRIES.map((c) => (
               <option key={c.code} value={c.code}>{c.flag} {c.name}</option>
             ))}
           </select>
+          <div className="picker" role="listbox" aria-label="Countries">
+            {filtered.map((c) => (
+              <button
+                key={c.code}
+                type="button"
+                role="option"
+                aria-selected={c.code === team}
+                className={`picker-option ${c.code === team ? "on" : ""}`}
+                onClick={() => setTeam(c.code)}
+              >
+                <span>{c.flag}</span>
+                <span>{c.name}</span>
+                <span className="meta">{c.code}</span>
+              </button>
+            ))}
+          </div>
           <div className="row" style={{ marginTop: 12 }}>
             <button className="btn" onClick={() => void enter()}>ENTER THE BOARD</button>
           </div>

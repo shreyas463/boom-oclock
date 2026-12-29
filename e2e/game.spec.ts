@@ -4,7 +4,8 @@ async function enter(page: Page, country: string) {
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.goto("/");
-  await page.locator("#country").selectOption(country);
+  await page.locator("#country-search").fill(country);
+  await page.getByRole("option", { name: new RegExp(country) }).click();
   await page.getByRole("button", { name: "ENTER THE BOARD" }).click();
   await expect(page.locator("canvas")).toBeVisible({ timeout: 20_000 });
 }
@@ -52,7 +53,8 @@ test("private board invite opens its own clock", async ({ page }) => {
   const href = await link.getAttribute("href");
   expect(href).toBeTruthy();
   await page.goto(href!);
-  await page.locator("#country").selectOption("CA");
+  await page.locator("#country-search").fill("Canada");
+  await page.getByRole("option", { name: /Canada/ }).click();
   await page.getByRole("button", { name: "ENTER THE BOARD" }).click();
   await expect(page.getByText("PRIVATE")).toBeVisible();
 });

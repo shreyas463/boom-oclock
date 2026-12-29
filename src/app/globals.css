@@ -74,6 +74,40 @@ select, input[type="search"] {
 .btn.hazard { background: var(--hazard); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+.picker {
+  margin-top: 8px;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  background: #0d0b0a;
+}
+.picker-option {
+  width: 100%;
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  text-align: left;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-bottom: 1px solid #241c16;
+  padding: 0 10px;
+  font-size: 18px;
+}
+.picker-option.on { background: #2a1808; color: var(--hazard); }
+
 .topbar {
   display: grid;
   grid-template-columns: 1fr auto;
