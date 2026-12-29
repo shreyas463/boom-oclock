@@ -1,0 +1,761 @@
+import {
+  BOARD_SIZE,
+  BOT_PLAYER_THRESHOLD,
+  BOT_TEAMS,
+  CHARGE_REGEN_MS,
+  DEFAULT_ROUND_MS,
+  DETONATION_MS,
+  MAX_CHARGES,
+  PUBLIC_BOARD_ID,
+  RESULTS_MS,
+} from "../game/constants";
+import { countryByCode } from "../game/countries";
+import {
+  canPlace,
+  cloneBoard,
+  countTiles,
+  emptyBoard,
+  idx,
+  placeCharge,
+  resolveDetonation,
+  type Board,
+} from "../game/engine";
+import { scorePlayers, type PersonalStats } from "../game/stats";
+import { sql } from "../lib/db";
+
+export type Phase = "countdown" | "detonating" | "results";
+
+export type TeamInfo = {
+  code: string;
+  name: string;
+  flag: string;
+  color: string;
+  bot?: boolean;
+};
+
+export type RecentPlacement = {
+  x: number;
+  y: number;
+  team: string;
+  at: number;
+};
+
+export type RoundSummary = {
+  id: string;
+  roundNumber: number;
+  winner: string | null;
+  standings: Array<{ team: string; tiles: number }>;
+  tilesFlipped: number;
+  biggestChain: number;
+  createdAt: string;
+};
+
+type PlayerRow = {
+  id: string;
+  country: string;
+  charges: number;
+  chargeAt: number;
+  lastSeen: number;
+};
+
+type LiveBoard = {
+  id: string;
+  kind: "public" | "private";
+  inviteCode: string | null;
+  roundMs: number;
+  roundNumber: number;
+  phase: Phase;
+  phaseEndsAt: number;
+  version: number;
+  board: Board;
+  startBoard: Board | null;
+  teams: TeamInfo[];
+  recent: RecentPlacement[];
+  placements: Array<{ playerId: string; team: string; x: number; y: number }>;
+  lastResult: null | {
+    id: string;
+    winner: string | null;
+    standings: Array<{ team: string; tiles: number }>;
+    tilesFlipped: number;
+    biggestChain: number;
+    playerStats: Record<string, PersonalStats>;
+    finalBoard: Board;
+  };
+  players: Map<string, PlayerRow>;
+  botCursor: number;
+  lastBotAt: number;
+  dirty: boolean;
+  persistTimer: ReturnType<typeof setTimeout> | null;
+};
+
+type Hub = {
+  boards: Map<string, LiveBoard>;
+  listeners: Map<string, Set<(payload: unknown) => void>>;
+  rates: Map<string, number[]>;
+  loaded: Promise<void> | null;
+  ticker: ReturnType<typeof setInterval> | null;
+};
+
+const hub = globalThis as unknown as { __boom?: Hub };
+
+function getHub(): Hub {
+  if (!hub.__boom) {
+    hub.__boom = {
+      boards: new Map(),
+      listeners: new Map(),
+      rates: new Map(),
+      loaded: null,
+      ticker: null,
+    };
+  }
+  return hub.__boom;
+}
+
+export function roundLengthMs(kind: "public" | "private", custom?: number): number {
+  const dev = Number(process.env.BOOM_ROUND_MS ?? "");
+  if (kind === "public" && Number.isFinite(dev) && dev >= 8_000) return dev;
+  if (kind === "private" && custom) return custom;
+  return DEFAULT_ROUND_MS;
+}
+
+function now(): number {
+  return Date.now();
+}
+
+function teamInfo(code: string): TeamInfo {
+  const bot = BOT_TEAMS.find((b) => b.code === code);
+  if (bot) return { ...bot, bot: true };
+  const c = countryByCode(code);
+  if (c) return { code: c.code, name: c.name, flag: c.flag, color: c.color };
+  return { code, name: code, flag: "🏳️", color: "#cccccc" };
+}
+
+function ensureTeam(live: LiveBoard, code: string): void {
+  if (!live.teams.some((t) => t.code === code)) live.teams.push(teamInfo(code));
+}
+
+function regen(player: PlayerRow, t: number): void {
+  if (player.charges >= MAX_CHARGES) {
+    player.charges = MAX_CHARGES;
+    player.chargeAt = t;
+    return;
+  }
+  const gained = Math.floor((t - player.chargeAt) / CHARGE_REGEN_MS);
+  if (gained <= 0) return;
+  player.charges = Math.min(MAX_CHARGES, player.charges + gained);
+  player.chargeAt += gained * CHARGE_REGEN_MS;
+  if (player.charges >= MAX_CHARGES) player.chargeAt = t;
+}
+
+function nextChargeAt(player: PlayerRow, t: number): number {
+  regen(player, t);
+  if (player.charges >= MAX_CHARGES) return t;
+  return player.chargeAt + CHARGE_REGEN_MS;
+}
+
+function allow(key: string, limit: number, windowMs: number): boolean {
+  const t = now();
+  const h = getHub();
+  const arr = (h.rates.get(key) ?? []).filter((x) => t - x < windowMs);
+  if (arr.length >= limit) {
+    h.rates.set(key, arr);
+    return false;
+  }
+  arr.push(t);
+  h.rates.set(key, arr);
+  return true;
+}
+
+function humansOnline(live: LiveBoard, t: number): number {
+  let n = 0;
+  for (const p of live.players.values()) {
+    if (t - p.lastSeen < 25_000 && !p.id.startsWith("bot:")) n++;
+  }
+  return n;
+}
+
+function standingsOf(board: Board): Array<{ team: string; tiles: number }> {
+  return Object.entries(countTiles(board))
+    .map(([team, tiles]) => ({ team, tiles }))
+    .sort((a, b) => b.tiles - a.tiles || a.team.localeCompare(b.team));
+}
+
+function compact(board: Board, teams: TeamInfo[]): number[] {
+  const index = new Map(teams.map((t, i) => [t.code, i + 1]));
+  const out: number[] = [];
+  for (const cell of board) {
+    out.push(cell.team ? (index.get(cell.team) ?? 0) : 0, cell.charge);
+  }
+  return out;
+}
+
+function expand(cells: number[], teams: TeamInfo[]): Board {
+  const board = emptyBoard();
+  for (let i = 0; i < BOARD_SIZE * BOARD_SIZE; i++) {
+    const teamIdx = cells[i * 2] ?? 0;
+    board[i] = {
+      team: teamIdx === 0 ? null : (teams[teamIdx - 1]?.code ?? null),
+      charge: cells[i * 2 + 1] ?? 0,
+    };
+  }
+  return board;
+}
+
+async function persist(live: LiveBoard): Promise<void> {
+  await sql(
+    `insert into boards (id, kind, invite_code, round_ms)
+     values ($1, $2, $3, $4)
+     on conflict (id) do update set round_ms = excluded.round_ms`,
+    [live.id, live.kind, live.inviteCode, live.roundMs],
+  );
+  await sql(
+    `insert into board_state (board_id, round_number, phase, phase_ends_at, version, teams, cells, start_cells, detonation, updated_at)
+     values ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8::jsonb,$9::jsonb, now())
+     on conflict (board_id) do update set
+       round_number = excluded.round_number,
+       phase = excluded.phase,
+       phase_ends_at = excluded.phase_ends_at,
+       version = excluded.version,
+       teams = excluded.teams,
+       cells = excluded.cells,
+       start_cells = excluded.start_cells,
+       detonation = excluded.detonation,
+       updated_at = now()`,
+    [
+      live.id,
+      live.roundNumber,
+      live.phase,
+      live.phaseEndsAt,
+      live.version,
+      JSON.stringify(live.teams),
+      JSON.stringify(compact(live.board, live.teams)),
+      live.startBoard ? JSON.stringify(compact(live.startBoard, live.teams)) : null,
+      live.lastResult ? JSON.stringify({ id: live.lastResult.id, winner: live.lastResult.winner }) : null,
+    ],
+  );
+  live.dirty = false;
+}
+
+async function savePlayer(live: LiveBoard, p: PlayerRow): Promise<void> {
+  await sql(
+    `insert into players (id, board_id, country, charges, charge_at, last_seen)
+     values ($1,$2,$3,$4,$5,$6)
+     on conflict (id, board_id) do update set
+       country = excluded.country,
+       charges = excluded.charges,
+       charge_at = excluded.charge_at,
+       last_seen = excluded.last_seen`,
+    [p.id, live.id, p.country, p.charges, p.chargeAt, p.lastSeen],
+  );
+}
+
+function schedulePersist(live: LiveBoard): void {
+  live.dirty = true;
+  if (live.persistTimer) return;
+  live.persistTimer = setTimeout(() => {
+    live.persistTimer = null;
+    void persist(live).catch((err) => console.error("persist failed", err));
+  }, 1000);
+}
+
+function freshLive(id: string, kind: "public" | "private", roundMs: number, invite: string | null): LiveBoard {
+  const t = now();
+  return {
+    id,
+    kind,
+    inviteCode: invite,
+    roundMs,
+    roundNumber: 1,
+    phase: "countdown",
+    phaseEndsAt: t + roundMs,
+    version: 1,
+    board: emptyBoard(),
+    startBoard: null,
+    teams: [],
+    recent: [],
+    placements: [],
+    lastResult: null,
+    players: new Map(),
+    botCursor: 0,
+    lastBotAt: 0,
+    dirty: true,
+    persistTimer: null,
+  };
+}
+
+async function loadBoard(id: string): Promise<LiveBoard | null> {
+  const rows = await sql<{
+    id: string;
+    kind: "public" | "private";
+    invite_code: string | null;
+    round_ms: number;
+  }>("select id, kind, invite_code, round_ms from boards where id = $1", [id]);
+  if (!rows[0]) return null;
+  const state = await sql<{
+    round_number: number;
+    phase: Phase;
+    phase_ends_at: string | number;
+    version: number;
+    teams: TeamInfo[];
+    cells: number[];
+    start_cells: number[] | null;
+  }>("select round_number, phase, phase_ends_at, version, teams, cells, start_cells from board_state where board_id = $1", [id]);
+  const live = freshLive(rows[0].id, rows[0].kind, rows[0].round_ms, rows[0].invite_code);
+  if (state[0]) {
+    live.roundNumber = state[0].round_number;
+    live.phase = state[0].phase;
+    live.phaseEndsAt = Number(state[0].phase_ends_at);
+    live.version = state[0].version;
+    live.teams = state[0].teams ?? [];
+    live.board = expand(state[0].cells ?? [], live.teams);
+    live.startBoard = state[0].start_cells ? expand(state[0].start_cells, live.teams) : null;
+  }
+  const players = await sql<{
+    id: string;
+    country: string;
+    charges: number;
+    charge_at: string | number;
+    last_seen: string | number;
+  }>("select id, country, charges, charge_at, last_seen from players where board_id = $1", [id]);
+  for (const p of players) {
+    live.players.set(p.id, {
+      id: p.id,
+      country: p.country,
+      charges: p.charges,
+      chargeAt: Number(p.charge_at),
+      lastSeen: Number(p.last_seen),
+    });
+  }
+  live.dirty = false;
+  return live;
+}
+
+async function ensureLoaded(): Promise<void> {
+  const h = getHub();
+  if (!h.loaded) {
+    h.loaded = (async () => {
+      let live = await loadBoard(PUBLIC_BOARD_ID);
+      if (!live) {
+        live = freshLive(PUBLIC_BOARD_ID, "public", roundLengthMs("public"), null);
+        await persist(live);
+      } else if (process.env.BOOM_ROUND_MS) {
+        live.roundMs = roundLengthMs("public");
+      }
+      h.boards.set(PUBLIC_BOARD_ID, live);
+      startTicker();
+    })().catch((err) => {
+      h.loaded = null;
+      throw err;
+    });
+  }
+  await h.loaded;
+}
+
+function startTicker(): void {
+  const h = getHub();
+  if (h.ticker) return;
+  h.ticker = setInterval(() => {
+    void tickAll().catch((err) => console.error("tick failed", err));
+  }, 400);
+  h.ticker.unref?.();
+}
+
+async function getLive(boardId: string): Promise<LiveBoard> {
+  await ensureLoaded();
+  const h = getHub();
+  const cached = h.boards.get(boardId);
+  if (cached) return cached;
+  const loaded = await loadBoard(boardId);
+  if (!loaded) throw Object.assign(new Error("Board not found"), { status: 404 });
+  h.boards.set(boardId, loaded);
+  return loaded;
+}
+
+function bump(live: LiveBoard): void {
+  live.version += 1;
+  live.dirty = true;
+  broadcast(live);
+}
+
+function broadcast(live: LiveBoard): void {
+  const payload = snapshot(live, null);
+  const set = getHub().listeners.get(live.id);
+  if (!set) return;
+  for (const fn of set) fn(payload);
+}
+
+export function subscribe(boardId: string, fn: (payload: unknown) => void): () => void {
+  const h = getHub();
+  let set = h.listeners.get(boardId);
+  if (!set) {
+    set = new Set();
+    h.listeners.set(boardId, set);
+  }
+  set.add(fn);
+  return () => {
+    set?.delete(fn);
+  };
+}
+
+function applyBotMoves(live: LiveBoard, t: number): void {
+  if (live.phase !== "countdown") return;
+  if (humansOnline(live, t) >= BOT_PLAYER_THRESHOLD) return;
+  if (t - live.lastBotAt < 550) return;
+  live.lastBotAt = t;
+  const bot = BOT_TEAMS[live.botCursor % BOT_TEAMS.length];
+  live.botCursor++;
+  ensureTeam(live, bot.code);
+  const own: number[] = [];
+  const frontier: number[] = [];
+  for (let i = 0; i < live.board.length; i++) {
+    const cell = live.board[i];
+    if (cell.team === bot.code && cell.charge < 6) own.push(i);
+  }
+  for (let i = 0; i < live.board.length; i++) {
+    if (live.board[i].team !== bot.code) continue;
+    const x = i % BOARD_SIZE;
+    const y = Math.floor(i / BOARD_SIZE);
+    for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+      if (nx < 0 || ny < 0 || nx >= BOARD_SIZE || ny >= BOARD_SIZE) continue;
+      const ni = ny * BOARD_SIZE + nx;
+      if (live.board[ni].team === null) frontier.push(ni);
+    }
+  }
+  let pick = -1;
+  if (own.length && Math.random() < 0.72) pick = own[Math.floor(Math.random() * own.length)];
+  else if (frontier.length) pick = frontier[Math.floor(Math.random() * frontier.length)];
+  else {
+    const open: number[] = [];
+    for (let i = 0; i < live.board.length; i++) {
+      if (live.board[i].team === null) open.push(i);
+    }
+    if (open.length === 0) return;
+    const mid = open.filter((i) => {
+      const x = i % BOARD_SIZE;
+      const y = Math.floor(i / BOARD_SIZE);
+      return x > 14 && x < 34 && y > 14 && y < 34;
+    });
+    const pool = mid.length ? mid : open;
+    pick = pool[Math.floor(Math.random() * pool.length)];
+  }
+  const x = pick % BOARD_SIZE;
+  const y = Math.floor(pick / BOARD_SIZE);
+  live.board = placeCharge(live.board, x, y, bot.code);
+  live.recent.unshift({ x, y, team: bot.code, at: t });
+  live.recent = live.recent.slice(0, 12);
+  bump(live);
+}
+
+async function finishDetonation(live: LiveBoard): Promise<void> {
+  const start = cloneBoard(live.board);
+  const result = resolveDetonation(start, BOARD_SIZE);
+  const standings = standingsOf(result.board);
+  const winner = standings[0]?.team ?? null;
+  const playerStats = scorePlayers(start, live.placements, BOARD_SIZE);
+  const id = `${live.id}-${live.roundNumber}-${now()}`;
+  live.startBoard = start;
+  live.lastResult = {
+    id,
+    winner,
+    standings,
+    tilesFlipped: result.tilesFlipped,
+    biggestChain: result.biggestChain,
+    playerStats,
+    finalBoard: result.board,
+  };
+  live.phase = "detonating";
+  live.phaseEndsAt = now() + DETONATION_MS;
+  await sql(
+    `insert into rounds (id, board_id, round_number, winner, standings, tiles_flipped, biggest_chain, start_cells, final_cells, teams, player_stats)
+     values ($1,$2,$3,$4,$5::jsonb,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11::jsonb)`,
+    [
+      id,
+      live.id,
+      live.roundNumber,
+      winner,
+      JSON.stringify(standings),
+      result.tilesFlipped,
+      result.biggestChain,
+      JSON.stringify(compact(start, live.teams)),
+      JSON.stringify(compact(result.board, live.teams)),
+      JSON.stringify(live.teams),
+      JSON.stringify(playerStats),
+    ],
+  );
+  bump(live);
+  await persist(live);
+}
+
+async function advance(live: LiveBoard): Promise<void> {
+  const t = now();
+  if (live.phase === "countdown" && t >= live.phaseEndsAt) {
+    await finishDetonation(live);
+    return;
+  }
+  if (live.phase === "detonating" && t >= live.phaseEndsAt) {
+    if (live.lastResult) live.board = cloneBoard(live.lastResult.finalBoard);
+    live.phase = "results";
+    live.phaseEndsAt = t + RESULTS_MS;
+    bump(live);
+    await persist(live);
+    return;
+  }
+  if (live.phase === "results" && t >= live.phaseEndsAt) {
+    live.roundNumber += 1;
+    live.phase = "countdown";
+    live.phaseEndsAt = t + live.roundMs;
+    live.board = emptyBoard();
+    live.startBoard = null;
+    live.placements = [];
+    live.recent = [];
+    bump(live);
+    await persist(live);
+  }
+}
+
+async function tickAll(): Promise<void> {
+  const h = getHub();
+  for (const live of h.boards.values()) {
+    await advance(live);
+    applyBotMoves(live, now());
+    if (live.dirty) schedulePersist(live);
+  }
+}
+
+export function snapshot(live: LiveBoard, playerId: string | null) {
+  const t = now();
+  const you = playerId ? live.players.get(playerId) : undefined;
+  if (you) regen(you, t);
+  const online = humansOnline(live, t);
+  return {
+    boardId: live.id,
+    kind: live.kind,
+    inviteCode: live.inviteCode,
+    roundMs: live.roundMs,
+    roundNumber: live.roundNumber,
+    phase: live.phase,
+    phaseEndsAt: live.phaseEndsAt,
+    serverNow: t,
+    version: live.version,
+    size: BOARD_SIZE,
+    teams: live.teams,
+    cells: compact(live.phase === "results" && live.lastResult ? live.lastResult.finalBoard : live.board, live.teams),
+    startCells: live.startBoard ? compact(live.startBoard, live.teams) : null,
+    standings: standingsOf(live.phase === "countdown" ? live.board : (live.lastResult?.finalBoard ?? live.board)),
+    playersOnline: online,
+    botsActive: live.phase === "countdown" && online < BOT_PLAYER_THRESHOLD,
+    recent: live.recent,
+    result: live.lastResult
+      ? {
+          id: live.lastResult.id,
+          winner: live.lastResult.winner,
+          standings: live.lastResult.standings,
+          tilesFlipped: live.lastResult.tilesFlipped,
+          biggestChain: live.lastResult.biggestChain,
+          you: playerId ? (live.lastResult.playerStats[playerId] ?? null) : null,
+        }
+      : null,
+    you: you
+      ? {
+          country: you.country,
+          charges: you.charges,
+          nextChargeAt: nextChargeAt(you, t),
+          maxCharges: MAX_CHARGES,
+        }
+      : null,
+  };
+}
+
+export async function getSnapshot(boardId: string, playerId: string | null) {
+  const live = await getLive(boardId);
+  await advance(live);
+  if (playerId) {
+    const p = live.players.get(playerId);
+    if (p) p.lastSeen = now();
+  }
+  return snapshot(live, playerId);
+}
+
+export async function joinBoard(opts: {
+  boardId: string;
+  playerId: string;
+  country: string;
+  ip: string;
+}) {
+  if (!/^[0-9a-f-]{36}$/i.test(opts.playerId)) {
+    throw Object.assign(new Error("Bad player id"), { status: 400 });
+  }
+  const country = countryByCode(opts.country);
+  if (!country) throw Object.assign(new Error("Unknown country"), { status: 400 });
+  if (!allow(`join:${opts.ip}`, 30, 60_000)) {
+    throw Object.assign(new Error("Slow down"), { status: 429 });
+  }
+  const live = await getLive(opts.boardId);
+  await advance(live);
+  const t = now();
+  const existing = live.players.get(opts.playerId);
+  if (existing) {
+    existing.country = country.code;
+    existing.lastSeen = t;
+    regen(existing, t);
+  } else {
+    live.players.set(opts.playerId, {
+      id: opts.playerId,
+      country: country.code,
+      charges: MAX_CHARGES,
+      chargeAt: t,
+      lastSeen: t,
+    });
+  }
+  ensureTeam(live, country.code);
+  const joined = live.players.get(opts.playerId);
+  if (joined) await savePlayer(live, joined);
+  schedulePersist(live);
+  broadcast(live);
+  return snapshot(live, opts.playerId);
+}
+
+export async function place(opts: {
+  boardId: string;
+  playerId: string;
+  x: number;
+  y: number;
+  ip: string;
+}) {
+  if (!allow(`place:${opts.playerId}`, 8, 2_000) || !allow(`ip:${opts.ip}`, 40, 2_000)) {
+    throw Object.assign(new Error("Too many placements"), { status: 429 });
+  }
+  const live = await getLive(opts.boardId);
+  await advance(live);
+  if (live.phase !== "countdown") {
+    throw Object.assign(new Error("Board is locked"), { status: 409 });
+  }
+  const player = live.players.get(opts.playerId);
+  if (!player) throw Object.assign(new Error("Join first"), { status: 401 });
+  const t = now();
+  regen(player, t);
+  player.lastSeen = t;
+  if (player.charges < 1) throw Object.assign(new Error("No charges left"), { status: 409 });
+  const x = Math.floor(opts.x);
+  const y = Math.floor(opts.y);
+  if (!canPlace(live.board, x, y, player.country)) {
+    throw Object.assign(new Error("That tile belongs to another team"), { status: 409 });
+  }
+  player.charges -= 1;
+  if (player.charges === MAX_CHARGES - 1) player.chargeAt = t;
+  live.board = placeCharge(live.board, x, y, player.country);
+  live.placements.push({ playerId: player.id, team: player.country, x, y });
+  live.recent.unshift({ x, y, team: player.country, at: t });
+  live.recent = live.recent.slice(0, 12);
+  ensureTeam(live, player.country);
+  await sql(
+    `insert into placements (board_id, round_number, player_id, team, x, y, at) values ($1,$2,$3,$4,$5,$6,$7)`,
+    [live.id, live.roundNumber, player.id, player.country, x, y, t],
+  );
+  bump(live);
+  await savePlayer(live, player);
+  schedulePersist(live);
+  return snapshot(live, opts.playerId);
+}
+
+export async function createPrivateBoard(roundMinutes: number, ip: string) {
+  if (![2, 5, 10].includes(roundMinutes)) {
+    throw Object.assign(new Error("Round length must be 2, 5, or 10 minutes"), { status: 400 });
+  }
+  if (!allow(`priv:${ip}`, 8, 60_000)) {
+    throw Object.assign(new Error("Slow down"), { status: 429 });
+  }
+  await ensureLoaded();
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
+  for (let i = 0; i < 6; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  const id = `p-${code}`;
+  const live = freshLive(id, "private", roundMinutes * 60_000, code);
+  getHub().boards.set(id, live);
+  await persist(live);
+  return { boardId: id, inviteCode: code, roundMs: live.roundMs };
+}
+
+export async function resolveBoardId(codeOrId: string): Promise<string> {
+  if (codeOrId === PUBLIC_BOARD_ID) return PUBLIC_BOARD_ID;
+  if (codeOrId.startsWith("p-")) return codeOrId;
+  await ensureLoaded();
+  const rows = await sql<{ id: string }>("select id from boards where invite_code = $1", [codeOrId.toUpperCase()]);
+  if (!rows[0]) throw Object.assign(new Error("Board not found"), { status: 404 });
+  return rows[0].id;
+}
+
+export async function history(boardId: string): Promise<RoundSummary[]> {
+  await ensureLoaded();
+  const rows = await sql<{
+    id: string;
+    round_number: number;
+    winner: string | null;
+    standings: Array<{ team: string; tiles: number }>;
+    tiles_flipped: number;
+    biggest_chain: number;
+    created_at: string;
+  }>(
+    `select id, round_number, winner, standings, tiles_flipped, biggest_chain, created_at
+     from rounds where board_id = $1 order by created_at desc limit 20`,
+    [boardId],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    roundNumber: r.round_number,
+    winner: r.winner,
+    standings: r.standings,
+    tilesFlipped: r.tiles_flipped,
+    biggestChain: r.biggest_chain,
+    createdAt: r.created_at,
+  }));
+}
+
+export async function leaderboard(): Promise<Array<{ team: string; wins: number; tiles: number }>> {
+  await ensureLoaded();
+  const rows = await sql<{ winner: string | null; standings: Array<{ team: string; tiles: number }> }>(
+    `select winner, standings from rounds where board_id = $1`,
+    [PUBLIC_BOARD_ID],
+  );
+  const map = new Map<string, { team: string; wins: number; tiles: number }>();
+  for (const row of rows) {
+    for (const s of row.standings ?? []) {
+      if (s.team.startsWith("BOT-")) continue;
+      const cur = map.get(s.team) ?? { team: s.team, wins: 0, tiles: 0 };
+      cur.tiles += s.tiles;
+      map.set(s.team, cur);
+    }
+    if (row.winner && !row.winner.startsWith("BOT-")) {
+      const cur = map.get(row.winner) ?? { team: row.winner, wins: 0, tiles: 0 };
+      cur.wins += 1;
+      map.set(row.winner, cur);
+    }
+  }
+  return [...map.values()].sort((a, b) => b.wins - a.wins || b.tiles - a.tiles).slice(0, 20);
+}
+
+export async function getRound(id: string) {
+  await ensureLoaded();
+  const rows = await sql<{
+    id: string;
+    board_id: string;
+    round_number: number;
+    winner: string | null;
+    standings: Array<{ team: string; tiles: number }>;
+    tiles_flipped: number;
+    biggest_chain: number;
+    start_cells: number[];
+    final_cells: number[];
+    teams: TeamInfo[];
+    player_stats: Record<string, PersonalStats>;
+    created_at: string;
+  }>("select * from rounds where id = $1", [id]);
+  if (!rows[0]) return null;
+  return rows[0];
+}
+
+export function clientIp(req: Request): string {
+  const fwd = req.headers.get("x-forwarded-for");
+  if (fwd) return fwd.split(",")[0]?.trim() || "unknown";
+  return req.headers.get("x-real-ip") || "local";
+}
