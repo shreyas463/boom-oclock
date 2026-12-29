@@ -578,7 +578,7 @@ function settlePlacement(live: LiveBoard, team: string, playerId: string | null,
   live.placedTeams.add(team);
   live.tilesFlipped += result.tilesFlipped;
   live.biggestChain = Math.max(live.biggestChain, result.biggestChain);
-  if (result.waves.length > 0) {
+  if (result.biggestChain > 0) {
     live.startBoard = start;
     live.blastId += 1;
     live.blastAt = now();
