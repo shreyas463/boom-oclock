@@ -86,6 +86,9 @@ type LiveBoard = {
   lastBotAt: number;
   dirty: boolean;
   persistTimer: ReturnType<typeof setTimeout> | null;
+  pendingPlayers: Map<string, PlayerRow>;
+  pendingPlacements: Array<{ playerId: string; team: string; x: number; y: number; at: number; roundNumber: number }>;
+  flushTimer: ReturnType<typeof setTimeout> | null;
 };
 
 type Hub = {
@@ -249,6 +252,41 @@ async function savePlayer(live: LiveBoard, p: PlayerRow): Promise<void> {
   );
 }
 
+function queuePlayer(live: LiveBoard, player: PlayerRow): void {
+  live.pendingPlayers.set(player.id, player);
+  scheduleFlush(live);
+}
+
+function queuePlacement(
+  live: LiveBoard,
+  row: { playerId: string; team: string; x: number; y: number; at: number; roundNumber: number },
+): void {
+  live.pendingPlacements.push(row);
+  scheduleFlush(live);
+}
+
+function scheduleFlush(live: LiveBoard): void {
+  if (live.flushTimer) return;
+  live.flushTimer = setTimeout(() => {
+    live.flushTimer = null;
+    void flushWrites(live).catch((err) => console.error("flush failed", err));
+  }, 200);
+}
+
+async function flushWrites(live: LiveBoard): Promise<void> {
+  const players = [...live.pendingPlayers.values()];
+  live.pendingPlayers.clear();
+  const placements = live.pendingPlacements;
+  live.pendingPlacements = [];
+  for (const player of players) await savePlayer(live, player);
+  for (const row of placements) {
+    await sql(
+      `insert into placements (board_id, round_number, player_id, team, x, y, at) values ($1,$2,$3,$4,$5,$6,$7)`,
+      [live.id, row.roundNumber, row.playerId, row.team, row.x, row.y, row.at],
+    );
+  }
+}
+
 function schedulePersist(live: LiveBoard): void {
   live.dirty = true;
   if (live.persistTimer) return;
@@ -280,6 +318,9 @@ function freshLive(id: string, kind: "public" | "private", roundMs: number, invi
     lastBotAt: 0,
     dirty: true,
     persistTimer: null,
+    pendingPlayers: new Map(),
+    pendingPlacements: [],
+    flushTimer: null,
   };
 }
 
@@ -451,6 +492,7 @@ async function finishDetonation(live: LiveBoard): Promise<void> {
   const result = resolveDetonation(start, BOARD_SIZE, undefined, false);
   const standings = standingsOf(result.board);
   const winner = standings[0]?.team ?? null;
+  await flushWrites(live);
   const playerStats = scorePlayers(start, live.placements, BOARD_SIZE);
   const id = `${live.id}-${live.roundNumber}-${now()}`;
   live.startBoard = start;
@@ -609,7 +651,7 @@ export async function joinBoard(opts: {
   }
   ensureTeam(live, country.code);
   const joined = live.players.get(opts.playerId);
-  if (joined) await savePlayer(live, joined);
+  if (joined) queuePlayer(live, joined);
   schedulePersist(live);
   broadcast(live);
   return snapshot(live, opts.playerId);
@@ -648,12 +690,9 @@ export async function place(opts: {
   live.recent.unshift({ x, y, team: player.country, at: t });
   live.recent = live.recent.slice(0, 12);
   ensureTeam(live, player.country);
-  await sql(
-    `insert into placements (board_id, round_number, player_id, team, x, y, at) values ($1,$2,$3,$4,$5,$6,$7)`,
-    [live.id, live.roundNumber, player.id, player.country, x, y, t],
-  );
+  queuePlacement(live, { playerId: player.id, team: player.country, x, y, at: t, roundNumber: live.roundNumber });
   bump(live);
-  await savePlayer(live, player);
+  queuePlayer(live, player);
   schedulePersist(live);
   return snapshot(live, opts.playerId);
 }
