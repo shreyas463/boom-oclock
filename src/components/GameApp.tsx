@@ -527,10 +527,11 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             })}
           </div>
           <div className="legend" aria-label="Team colors">
+            <span className="meta">TEAM COLORS</span>
             {snap.teams.map((team) => (
               <div className="legend-item" key={team.code}>
                 <span className="swatch" style={{ background: team.color }} />
-                {team.flag} {team.bot ? `${team.name} · BOT` : team.code}
+                {team.flag} {team.bot ? `${team.name} · BOT` : team.name}
               </div>
             ))}
           </div>
