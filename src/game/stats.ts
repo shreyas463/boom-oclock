@@ -1,8 +1,6 @@
 import {
-  cloneBoard,
   criticalMass,
   idx,
-  isArmed,
   neighbors,
   type Board,
   type TeamId,
@@ -33,81 +31,92 @@ export function scorePlayers(
 ): Record<string, PersonalStats> {
   const stats: Record<string, PersonalStats> = {};
   const influence: Array<Set<string>> = Array.from({ length: start.length }, () => new Set());
+  const teamOf = new Map<string, TeamId>();
 
   for (const p of placements) {
     const s = (stats[p.playerId] ??= { chargesPlaced: 0, tilesHelped: 0, longestChain: 0 });
     s.chargesPlaced += 1;
     influence[idx(p.x, p.y, size)].add(p.playerId);
+    if (!teamOf.has(p.playerId)) teamOf.set(p.playerId, p.team);
   }
 
-  let board = cloneBoard(start);
+  const count = size * size;
+  const team = start.map((c) => c.team);
+  const charge = Int16Array.from(start.map((c) => c.charge));
+  const startTeam = start.map((c) => c.team);
   const chain: Record<string, number> = {};
+  const crit = new Int8Array(count);
+  const neigh: number[][] = Array.from({ length: count }, () => []);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = idx(x, y, size);
+      crit[i] = criticalMass(x, y, size);
+      neigh[i] = neighbors(x, y, size).map((n) => idx(n.x, n.y, size));
+    }
+  }
+
   let guard = 0;
-  const seen = new Set<string>([boardKey(board)]);
+  const seen = new Set<number>([flatHash(team, charge)]);
   while (guard++ < 800) {
-    const blasts: Array<{ x: number; y: number; team: TeamId; i: number }> = [];
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const i = idx(x, y, size);
-        const cell = board[i];
-        if (cell.team && isArmed(cell, x, y, size)) blasts.push({ x, y, team: cell.team, i });
-      }
+    const blasts: number[] = [];
+    for (let i = 0; i < count; i++) {
+      if (team[i] && charge[i] >= crit[i] && charge[i] > 0) blasts.push(i);
     }
     if (blasts.length === 0) break;
 
-    const next = cloneBoard(board);
     const incoming = new Map<number, Map<TeamId, number>>();
     const incomingPlayers = new Map<number, Set<string>>();
 
-    for (const blast of blasts) {
-      for (const playerId of influence[blast.i]) {
+    for (const i of blasts) {
+      const blastTeam = team[i]!;
+      for (const playerId of influence[i]) {
         chain[playerId] = (chain[playerId] ?? 0) + 1;
       }
-      const crit = criticalMass(blast.x, blast.y, size);
-      next[blast.i].charge -= crit;
-      if (next[blast.i].charge <= 0) {
-        next[blast.i].charge = 0;
-        next[blast.i].team = null;
+      charge[i] -= crit[i];
+      if (charge[i] <= 0) {
+        charge[i] = 0;
+        team[i] = null;
       }
-      for (const n of neighbors(blast.x, blast.y, size)) {
-        const ni = idx(n.x, n.y, size);
+      for (const ni of neigh[i]) {
         let bag = incoming.get(ni);
         if (!bag) {
           bag = new Map();
           incoming.set(ni, bag);
         }
-        bag.set(blast.team, (bag.get(blast.team) ?? 0) + 1);
+        bag.set(blastTeam, (bag.get(blastTeam) ?? 0) + 1);
         let set = incomingPlayers.get(ni);
         if (!set) {
           set = new Set();
           incomingPlayers.set(ni, set);
         }
-        for (const playerId of influence[blast.i]) set.add(playerId);
+        for (const playerId of influence[i]) set.add(playerId);
       }
     }
 
     for (const [ni, bag] of incoming) {
       let add = 0;
       for (const n of bag.values()) add += n;
-      next[ni].charge += add;
-      next[ni].team = ownerAfter(next[ni].team, bag);
+      charge[ni] += add;
+      team[ni] = ownerAfter(team[ni], bag);
       const set = incomingPlayers.get(ni);
       if (set) for (const playerId of set) influence[ni].add(playerId);
     }
-    board = next;
-    const key = boardKey(board);
+
+    const key = flatHash(team, charge);
     if (seen.has(key) || guard >= 800) {
-      board = settleArmed(board, size);
+      for (let i = 0; i < count; i++) {
+        if (team[i] && charge[i] >= crit[i] && charge[i] > 0) charge[i] = Math.max(0, crit[i] - 1);
+      }
       break;
     }
     seen.add(key);
   }
 
   for (const [playerId, s] of Object.entries(stats)) {
-    const team = placements.find((p) => p.playerId === playerId)?.team;
+    const playerTeam = teamOf.get(playerId);
     let helped = 0;
-    for (let i = 0; i < board.length; i++) {
-      if (team && board[i].team === team && start[i].team !== team && influence[i].has(playerId)) {
+    for (let i = 0; i < count; i++) {
+      if (playerTeam && team[i] === playerTeam && startTeam[i] !== playerTeam && influence[i].has(playerId)) {
         helped++;
       }
     }
@@ -117,22 +126,14 @@ export function scorePlayers(
   return stats;
 }
 
-function boardKey(board: Board): string {
-  let key = "";
-  for (const cell of board) key += `${cell.team ?? ""}:${cell.charge};`;
-  return key;
-}
-
-function settleArmed(board: Board, size: number): Board {
-  const next = cloneBoard(board);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = idx(x, y, size);
-      const cell = next[i];
-      if (cell.team && isArmed(cell, x, y, size)) cell.charge = Math.max(0, criticalMass(x, y, size) - 1);
-    }
+function flatHash(team: Array<TeamId | null>, charge: Int16Array): number {
+  let hash = 2166136261;
+  for (let i = 0; i < team.length; i++) {
+    const code = team[i] ?? "";
+    for (let c = 0; c < code.length; c++) hash = Math.imul(hash ^ code.charCodeAt(c), 16777619);
+    hash = Math.imul(hash ^ (charge[i] + 1), 16777619);
   }
-  return next;
+  return hash >>> 0;
 }
 
 function ownerAfter(current: TeamId | null, incoming: Map<TeamId, number>): TeamId | null {
