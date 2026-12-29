@@ -448,7 +448,7 @@ function applyBotMoves(live: LiveBoard, t: number): void {
 
 async function finishDetonation(live: LiveBoard): Promise<void> {
   const start = cloneBoard(live.board);
-  const result = resolveDetonation(start, BOARD_SIZE);
+  const result = resolveDetonation(start, BOARD_SIZE, undefined, false);
   const standings = standingsOf(result.board);
   const winner = standings[0]?.team ?? null;
   const playerStats = scorePlayers(start, live.placements, BOARD_SIZE);

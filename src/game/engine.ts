@@ -106,47 +106,51 @@ export function resolveDetonation(
   input: Board,
   size = BOARD_SIZE,
   seeds?: Array<TeamId | null>,
+  recordWaves = true,
 ): DetonationResult {
-  let board = cloneBoard(input);
+  const count = size * size;
+  const team = input.map((c) => c.team);
+  const charge = Int16Array.from(input.map((c) => c.charge));
   const waves: Wave[] = [];
-  const seedOwner = seeds ? seeds.slice() : board.map((c) => c.team);
+  const seedOwner = seeds ? seeds.slice() : team.slice();
   const chainBySeed: Record<string, number> = {};
   let biggestChain = 0;
   let guard = 0;
-  const seen = new Set<string>([boardKey(board)]);
+  const seen = new Set<number>([flatHash(team, charge)]);
+  const crit = new Int8Array(count);
+  const neigh: number[][] = Array.from({ length: count }, () => []);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = idx(x, y, size);
+      crit[i] = criticalMass(x, y, size);
+      neigh[i] = neighbors(x, y, size).map((n) => idx(n.x, n.y, size));
+    }
+  }
 
   while (guard++ < 800) {
     const blasts: Blast[] = [];
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const cell = board[idx(x, y, size)];
-        if (cell.team && isArmed(cell, x, y, size)) {
-          blasts.push({ x, y, team: cell.team });
-        }
+    for (let i = 0; i < count; i++) {
+      if (team[i] && charge[i] >= crit[i] && charge[i] > 0) {
+        blasts.push({ x: i % size, y: Math.floor(i / size), team: team[i]! });
       }
     }
     if (blasts.length === 0) break;
 
-    const next = cloneBoard(board);
     const incoming = new Map<number, Map<TeamId, number>>();
     const seedHits = new Map<number, Set<string>>();
 
     for (const blast of blasts) {
       const i = idx(blast.x, blast.y, size);
-      const crit = criticalMass(blast.x, blast.y, size);
-      next[i].charge -= crit;
-      if (next[i].charge <= 0) {
-        next[i].charge = 0;
-        next[i].team = null;
+      charge[i] -= crit[i];
+      if (charge[i] <= 0) {
+        charge[i] = 0;
+        team[i] = null;
       }
-      const seedKey = `${blast.x},${blast.y}`;
       const lineage = seedOwner[i] ?? blast.team;
       chainBySeed[lineage] = (chainBySeed[lineage] ?? 0) + 1;
       biggestChain = Math.max(biggestChain, chainBySeed[lineage]);
-      void seedKey;
 
-      for (const n of neighbors(blast.x, blast.y, size)) {
-        const ni = idx(n.x, n.y, size);
+      for (const ni of neigh[i]) {
         let bag = incoming.get(ni);
         if (!bag) {
           bag = new Map();
@@ -163,28 +167,27 @@ export function resolveDetonation(
     }
 
     for (const [ni, bag] of incoming) {
-      const cell = next[ni];
-      let add = 0;
-      for (const n of bag.values()) add += n;
-      cell.charge += add;
-      cell.team = ownerAfterWave(cell.team, bag);
+      let gained = 0;
+      for (const n of bag.values()) gained += n;
+      charge[ni] += gained;
+      team[ni] = ownerAfterWave(team[ni], bag);
       const hits = seedHits.get(ni);
-      if (hits && hits.size > 0) {
-        seedOwner[ni] = [...hits].sort()[0];
-      }
+      if (hits && hits.size > 0) seedOwner[ni] = [...hits].sort()[0];
     }
 
-    board = next;
-    waves.push({ index: waves.length, blasts, board: cloneBoard(board) });
-    const key = boardKey(board);
+    if (recordWaves) waves.push({ index: waves.length, blasts, board: materialize(team, charge) });
+    const key = flatHash(team, charge);
     if (seen.has(key) || guard >= 800) {
-      board = settleArmed(board, size);
-      waves.push({ index: waves.length, blasts: [], board: cloneBoard(board) });
+      for (let i = 0; i < count; i++) {
+        if (team[i] && charge[i] >= crit[i] && charge[i] > 0) charge[i] = Math.max(0, crit[i] - 1);
+      }
+      if (recordWaves) waves.push({ index: waves.length, blasts: [], board: materialize(team, charge) });
       break;
     }
     seen.add(key);
   }
 
+  const board = materialize(team, charge);
   let tilesFlipped = 0;
   for (let i = 0; i < board.length; i++) {
     if (board[i].team && board[i].team !== input[i].team) tilesFlipped++;
@@ -193,24 +196,23 @@ export function resolveDetonation(
   return { waves, board, tilesFlipped, biggestChain, chainBySeed };
 }
 
-function boardKey(board: Board): string {
-  let key = "";
-  for (const cell of board) key += `${cell.team ?? ""}:${cell.charge};`;
-  return key;
+function materialize(team: Array<TeamId | null>, charge: Int16Array): Board {
+  const board: Board = new Array(team.length);
+  for (let i = 0; i < team.length; i++) board[i] = { team: team[i], charge: charge[i] };
+  return board;
+}
+
+function flatHash(team: Array<TeamId | null>, charge: Int16Array): number {
+  let hash = 2166136261;
+  for (let i = 0; i < team.length; i++) {
+    const code = team[i] ?? "";
+    for (let c = 0; c < code.length; c++) hash = Math.imul(hash ^ code.charCodeAt(c), 16777619);
+    hash = Math.imul(hash ^ (charge[i] + 1), 16777619);
+  }
+  return hash >>> 0;
 }
 
 /** A saturated board can cycle forever. Drop armed tiles below critical mass so the round can finish. */
-function settleArmed(board: Board, size: number): Board {
-  const next = cloneBoard(board);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const cell = next[idx(x, y, size)];
-      if (cell.team && isArmed(cell, x, y, size)) cell.charge = Math.max(0, criticalMass(x, y, size) - 1);
-    }
-  }
-  return next;
-}
-
 export function countTiles(board: Board): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const cell of board) {
