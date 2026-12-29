@@ -420,12 +420,12 @@ export function GameApp({ boardKey }: { boardKey: string }) {
 
   if (!entered || !snap) {
     const lobbyClock = (() => {
-      if (!lobby) return "··:··";
+      if (!lobby) return "";
       const left = lobby.phaseEndsAt - lobby.serverNow - (now - lobby.fetchedAt);
       const s = Math.ceil(Math.max(0, left) / 1000);
       return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
     })();
-    const clockLabel = lobby?.phase === "countdown" ? lobbyClock : lobby?.phase === "detonating" ? "Now" : lobby ? "Soon" : "··:··";
+    const clockLabel = lobby?.phase === "countdown" ? lobbyClock : lobby?.phase === "detonating" ? "Now" : lobby ? "Soon" : "";
     return (
       <main className="landing">
         <header className="landing-top">
@@ -453,14 +453,14 @@ export function GameApp({ boardKey }: { boardKey: string }) {
                 <span>2</span>
                 <div>
                   <strong>Tap tiles</strong>
-                  <p>You get 5 taps. Tap an empty tile or your own tile.</p>
+                  <p>You get 5 taps. Each tap adds a charge.</p>
                 </div>
               </li>
               <li>
                 <span>3</span>
                 <div>
                   <strong>Wait for zero</strong>
-                  <p>Charged tiles explode and spread. Most tiles wins.</p>
+                  <p>Tiles with enough charges explode and spread. Most tiles wins.</p>
                 </div>
               </li>
             </ol>
@@ -640,7 +640,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             <ol className="howto-steps">
               <li>Tap an empty tile or a tile your country owns.</li>
               <li>You get 5 taps. They come back slowly.</li>
-              <li>At zero, charged tiles explode. Most tiles wins.</li>
+              <li>At zero, tiles with enough charges explode. Most tiles wins.</li>
             </ol>
             <button
               className="btn"

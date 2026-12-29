@@ -114,6 +114,7 @@ button { cursor: pointer; }
 }
 .landing-clock b {
   display: block;
+  min-height: 32px;
   font-size: 32px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -449,6 +450,13 @@ select, input[type="search"] {
 
 @media (prefers-reduced-motion: reduce) {
   .flash, .shake, .boot-bar::after, .boot-tile { animation: none; }
+}
+
+@media (max-width: 899px) {
+  .landing-hero { display: contents; }
+  .hero-copy { order: 1; }
+  .landing-grid { order: 2; }
+  .round-demo { order: 3; }
 }
 
 @media (min-width: 900px) {
