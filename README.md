@@ -24,7 +24,7 @@ Each round starts empty. A persistent board would reward whoever arrived first a
 
 Private boards use the same rules with a 2, 5, or 10 minute fuse and an invite link.
 
-If fewer than 3 people are on a board, clearly labeled bot teams keep placing so the map does not look abandoned.
+Private boards never add bots. On the public board, clearly labeled bot teams place lightly only while fewer than 3 people are present, then fade out as players arrive. If a real country played, that country is ranked ahead of any bot.
 
 ## Chain reaction
 
@@ -52,9 +52,15 @@ flowchart LR
   Rules --> Replay[Round replay and share card]
 ```
 
-The server owns charges, regen, placement legality, and the clock. Realtime updates go out over WebSocket when the custom server is running, with Server-Sent Events and one-second polling as fallbacks. Board snapshots are compact team-index and charge pairs.
+The server owns charges, regen, placement legality, and the clock. Realtime updates go out over WebSocket when the custom server is running, with Server-Sent Events and polling as fallbacks. Snapshots are coalesced on a 250 ms tick, unchanged boards are not resent, and slow sockets are dropped. Placement and player rows are queued and flushed in batches. Board snapshots are compact team-index and charge pairs.
 
-Storage is Postgres when `DATABASE_URL` is set. Local development uses PGlite.
+Storage is Postgres when `DATABASE_URL` is set. Local development uses PGlite. A published host must keep `DATABASE_URL`; production without it uses in-memory PGlite and loses the board on restart.
+
+Repeatable load test:
+
+```bash
+BOOM_LOAD_URL=http://127.0.0.1:3000 BOOM_LOAD_CLIENTS=80 BOOM_LOAD_PID=<server-pid> node scripts/load-test.mjs
+```
 
 ## Stack
 
