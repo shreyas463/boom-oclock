@@ -337,7 +337,13 @@ export function GameApp({ boardKey }: { boardKey: string }) {
   if (!ready) return <main className="manifesto"><p>Loading the fuse…</p></main>;
 
   if (entered && !snap) {
-    return <main className="manifesto"><p>Arming the board…</p>{error ? <p role="alert">{error}</p> : null}</main>;
+    return (
+      <main className="manifesto">
+        <p>{error ? "Could not open this board." : "Arming the board…"}</p>
+        {error ? <p role="alert">{error}</p> : null}
+        {error ? <a className="btn secondary" href="/" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none", width: "fit-content" }}>BACK TO THE PUBLIC BOARD</a> : null}
+      </main>
+    );
   }
 
   if (!entered || !snap) {
