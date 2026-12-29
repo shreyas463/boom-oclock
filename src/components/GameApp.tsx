@@ -473,7 +473,11 @@ export function GameApp({ boardKey }: { boardKey: string }) {
           <button className="btn secondary fitbtn" onClick={() => setFitSignal((n) => n + 1)}>FIT BOARD</button>
           {snap.recent[0] ? (
             <div className="toast flash">
-              {snap.teams.find((t) => t.code === snap.recent[0].team)?.flag} {snap.recent[0].team} charged {snap.recent[0].x},{snap.recent[0].y}
+              {(() => {
+                const info = snap.teams.find((t) => t.code === snap.recent[0].team);
+                const who = info?.bot ? info.name : (info?.name ?? snap.recent[0].team);
+                return `${info?.flag ?? ""} ${who} placed a charge`;
+              })()}
             </div>
           ) : null}
         </section>
