@@ -203,7 +203,18 @@ function humansOnline(live: LiveBoard, t: number): number {
 function standingsOf(board: Board): Array<{ team: string; tiles: number }> {
   return Object.entries(countTiles(board))
     .map(([team, tiles]) => ({ team, tiles }))
-    .sort((a, b) => b.tiles - a.tiles || a.team.localeCompare(b.team));
+    .sort((a, b) => {
+      const aBot = a.team.startsWith("BOT-") ? 1 : 0;
+      const bBot = b.team.startsWith("BOT-") ? 1 : 0;
+      if (aBot !== bBot) return aBot - bBot;
+      return b.tiles - a.tiles || a.team.localeCompare(b.team);
+    });
+}
+
+function winnerOf(standings: Array<{ team: string; tiles: number }>): string | null {
+  const humans = standings.filter((row) => !row.team.startsWith("BOT-") && row.tiles > 0);
+  if (humans.length > 0) return humans[0]?.team ?? null;
+  return standings[0]?.team ?? null;
 }
 
 function compact(board: Board, teams: TeamInfo[]): number[] {
@@ -545,7 +556,7 @@ async function finishDetonation(live: LiveBoard): Promise<void> {
   const start = cloneBoard(live.board);
   const result = resolveDetonation(start, BOARD_SIZE, undefined, false);
   const standings = standingsOf(result.board);
-  const winner = standings[0]?.team ?? null;
+  const winner = winnerOf(standings);
   await flushWrites(live);
   const playerStats = scorePlayers(start, live.placements, BOARD_SIZE);
   const id = `${live.id}-${live.roundNumber}-${now()}`;

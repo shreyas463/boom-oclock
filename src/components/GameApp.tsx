@@ -539,11 +539,18 @@ export function GameApp({ boardKey }: { boardKey: string }) {
               <div className="stat"><span className="meta">YOUR LONGEST CHAIN</span><b>{snap.result?.you?.longestChain ?? 0}</b></div>
             </div>
             <ol>
-              {snap.result?.standings.slice(0, 5).map((s) => {
+              {snap.result?.standings.slice(0, 6).map((s) => {
                 const info = snap.teams.find((t) => t.code === s.team);
-                return <li key={s.team}>{info?.flag} {info?.name ?? s.team} — {s.tiles}</li>;
+                return <li key={s.team}>{info?.flag} {info?.name ?? s.team}{info?.bot ? " · BOT" : ""} — {s.tiles}</li>;
               })}
             </ol>
+            {snap.you && snap.result?.standings.some((s) => s.team === snap.you?.country) ? (
+              <p className="meta">
+                YOUR TEAM {snap.you.country} · {snap.result.standings.find((s) => s.team === snap.you?.country)?.tiles ?? 0} TILES
+                {" · "}
+                PLACE {Math.max(1, snap.result.standings.findIndex((s) => s.team === snap.you?.country) + 1)}
+              </p>
+            ) : null}
             <div className="row" style={{ flexDirection: "column" }}>
               <button className="btn hazard" onClick={share}>SHARE ON X</button>
               {snap.result ? <a className="btn secondary" href={`/round/${snap.result.id}`} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", textDecoration: "none" }}>WATCH REPLAY</a> : null}
