@@ -404,12 +404,12 @@ export function GameApp({ boardKey }: { boardKey: string }) {
   if (!ready || (entered && !snap)) {
     return (
       <main className="boot">
+        <h1 className="boot-title">BOOM O&apos;CLOCK</h1>
         <div className="boot-board" aria-hidden="true">
-          {Array.from({ length: 16 }).map((_, i) => (
+          {Array.from({ length: 36 }).map((_, i) => (
             <span key={i} className={`boot-tile tone-${(i % 4) + 1}`} />
           ))}
         </div>
-        <p className="boot-brand">Boom O&apos;Clock</p>
         {error ? null : <div className="boot-bar" aria-hidden="true" />}
         <p>{error ? "Could not open this board." : entered ? "Opening the board" : "Loading the board"}</p>
         {error ? <p role="alert">{error}</p> : null}
@@ -429,49 +429,28 @@ export function GameApp({ boardKey }: { boardKey: string }) {
     return (
       <main className="landing">
         <header className="landing-top">
-          <div>
-            <p className="boot-brand">Boom O&apos;Clock</p>
-            <p className="lede">One board. Most tiles wins.</p>
+          <div className="landing-brandrow">
+            <h1 className="boot-title">BOOM O&apos;CLOCK</h1>
+            <div className="landing-clock" aria-live="polite">
+              <span>Next blast</span>
+              <b>{clockLabel || "—"}</b>
+            </div>
           </div>
-          <div className="landing-clock" aria-live="polite">
-            <span>Next blast</span>
-            <b>{clockLabel}</b>
-          </div>
+          <p className="lede">Tap tiles for your country. When the clock hits zero, they explode. Most tiles wins.</p>
         </header>
 
-        <section className="landing-hero">
-          <div className="hero-copy">
-            <ol className="steps">
-              <li>
-                <span>1</span>
-                <div>
-                  <strong>Pick a country</strong>
-                  <p>You play for that flag.</p>
-                </div>
-              </li>
-              <li>
-                <span>2</span>
-                <div>
-                  <strong>Tap tiles</strong>
-                  <p>You get 5 taps. Each tap adds a charge.</p>
-                </div>
-              </li>
-              <li>
-                <span>3</span>
-                <div>
-                  <strong>Wait for zero</strong>
-                  <p>Tiles with enough charges explode and spread. Most tiles wins.</p>
-                </div>
-              </li>
-            </ol>
-            <p className="live-note">
-              {lobby
-                ? `${lobby.playersOnline === 1 ? "1 player" : lobby.playersOnline > 1 ? `${lobby.playersOnline} players` : "Be the first to play"} · Round ${lobby.roundNumber}`
-                : "Checking who is on the board"}
-            </p>
-          </div>
-          <RoundDemo />
-        </section>
+        <RoundDemo />
+
+        <ol className="steps">
+          <li><span>1</span><p>Pick a country. You play for that flag.</p></li>
+          <li><span>2</span><p>Tap a tile to raise its number. You get 5 taps.</p></li>
+          <li><span>3</span><p>At zero, a tile explodes when its number equals the tiles touching it.</p></li>
+        </ol>
+        <p className="live-note">
+          {lobby
+            ? `${lobby.playersOnline === 1 ? "1 player" : lobby.playersOnline > 1 ? `${lobby.playersOnline} players` : "Be the first to play"} · Round ${lobby.roundNumber}`
+            : "Checking who is on the board"}
+        </p>
 
         <div className="landing-grid">
           <div className="panel" id="pick-country">
@@ -556,7 +535,6 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             onPlace={(x, y) => void place(x, y)}
             fitSignal={fitSignal}
           />
-          <button className="btn secondary fitbtn" onClick={() => setFitSignal((n) => n + 1)}>FIT BOARD</button>
           {snap.recent[0] ? (
             <div className="toast flash">
               {(() => {
@@ -595,6 +573,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             >
               CHANGE TEAM
             </button>
+            <button className="btn secondary" onClick={() => setFitSignal((n) => n + 1)}>FIT BOARD</button>
           </div>
           <div className="standings">
             {snap.standings.slice(0, 8).map((s) => {
@@ -616,7 +595,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
               </div>
             ))}
           </div>
-          <div className="meta">Drag to pan · pinch or scroll to zoom · tap an empty tile or your own color</div>
+          <div className="meta">Tap an empty tile or a tile your country owns.</div>
           <details>
             <summary className="meta">ROUND HISTORY</summary>
             {history.length === 0 ? <p className="meta">No finished rounds yet.</p> : history.map((h) => (
@@ -638,9 +617,9 @@ export function GameApp({ boardKey }: { boardKey: string }) {
           <div className="sheet">
             <h2 id="howto-title">How to play</h2>
             <ol className="howto-steps">
-              <li>Tap an empty tile or a tile your country owns.</li>
+              <li>Tap an empty tile or a tile your country owns. The number goes up by 1.</li>
               <li>You get 5 taps. They come back slowly.</li>
-              <li>At zero, tiles with enough charges explode. Most tiles wins.</li>
+              <li>At zero, a tile explodes when its number equals the tiles touching it. Most tiles wins.</li>
             </ol>
             <button
               className="btn"

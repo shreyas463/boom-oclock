@@ -41,17 +41,18 @@ button { cursor: pointer; }
   padding: 24px;
   text-align: center;
 }
-.boot-brand {
+.boot-title {
   margin: 0;
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
+  font-size: clamp(36px, 11vw, 68px);
+  line-height: 0.9;
+  font-weight: 800;
+  letter-spacing: -0.05em;
 }
 .boot p { margin: 0; color: #c8c2b8; font-size: 18px; }
 .boot-board {
-  width: 168px;
+  width: min(280px, 78vw);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 6px;
 }
 .boot-tile {
@@ -99,13 +100,14 @@ button { cursor: pointer; }
   flex-direction: column;
   gap: 18px;
 }
-.landing-top {
+.landing-top { display: flex; flex-direction: column; gap: 8px; }
+.landing-brandrow {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
   gap: 12px;
 }
-.landing .lede { margin: 4px 0 0; font-size: 18px; line-height: 1.3; color: #f4f1ea; }
+.landing .lede { margin: 0; font-size: 18px; line-height: 1.35; color: #f4f1ea; max-width: 36rem; }
 .landing-clock { text-align: right; }
 .landing-clock span {
   display: block;
@@ -120,12 +122,6 @@ button { cursor: pointer; }
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.04em;
 }
-.landing-hero {
-  display: grid;
-  gap: 14px;
-  align-items: stretch;
-}
-.hero-copy { display: flex; flex-direction: column; gap: 12px; }
 .kicker { color: var(--hazard); font-weight: 700; letter-spacing: 0.16em; font-size: 13px; }
 .rules { color: #c8c2b8; font-size: 16px; line-height: 1.4; margin: 0; }
 .live-note { margin: 0; color: #c8c2b8; font-size: 15px; }
@@ -138,17 +134,13 @@ button { cursor: pointer; }
 }
 .steps li {
   display: grid;
-  grid-template-columns: 32px 1fr;
+  grid-template-columns: 28px 1fr;
   gap: 10px;
   align-items: start;
-  background: #16181f;
-  border: 1px solid #2c303a;
-  border-radius: 16px;
-  padding: 10px 12px;
 }
 .steps span {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -156,28 +148,29 @@ button { cursor: pointer; }
   color: #1a0b06;
   font-weight: 700;
 }
-.steps strong { display: block; font-size: 17px; }
-.steps p { margin: 2px 0 0; color: #d9d3c8; font-size: 15px; line-height: 1.35; }
+.steps p { margin: 2px 0 0; color: #f4f1ea; font-size: 16px; line-height: 1.35; }
 .round-demo {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
-.demo-card {
+.round-demo figure {
+  margin: 0;
   background: #16181f;
   border: 1px solid #2c303a;
   border-radius: 16px;
-  padding: 10px;
+  padding: 8px;
 }
-.demo-label {
-  display: block;
-  margin-bottom: 8px;
-  color: #c8c2b8;
+.demo-grid { max-width: 168px; }
+.round-demo figcaption {
+  margin-top: 8px;
+  color: #f4f1ea;
   font-size: 13px;
+  line-height: 1.3;
 }
 .demo-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
 }
 .demo-tile {
@@ -186,7 +179,7 @@ button { cursor: pointer; }
   background: #23262e;
   display: grid;
   place-items: center;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   color: #1a0b06;
 }
@@ -194,8 +187,7 @@ button { cursor: pointer; }
 .tone-2 { background: #3ddc97; }
 .tone-3 { background: #4cc9f0; }
 .tone-4 { background: #ffb703; }
-.demo-tile.picked { outline: 2px solid #fff; outline-offset: 1px; }
-.demo-tile.boom { box-shadow: 0 0 0 2px #fff; }
+.demo-tile.ready { outline: 2px solid #fff; outline-offset: 1px; }
 .landing-grid { display: grid; gap: 12px; }
 .chosen { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; font-size: 22px; }
 .btn.enter { width: 100%; margin-top: 12px; border-radius: 12px; }
@@ -205,7 +197,7 @@ button { cursor: pointer; }
   border-color: #2c303a;
 }
 .landing label { letter-spacing: 0; text-transform: none; font-size: 15px; color: #c8c2b8; }
-.landing .picker { max-height: 168px; border-radius: 12px; }
+.landing .picker { max-height: 96px; border-radius: 12px; }
 .landing select, .landing input[type="search"] { border-radius: 12px; background: #101218; border-color: #2c303a; }
 
 .panel {
@@ -323,6 +315,7 @@ select, input[type="search"] {
 }
 .charges { display: flex; gap: 6px; align-items: center; }
 .dock-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dock-actions .btn:last-child { grid-column: 1 / -1; }
 .dock-actions .btn { min-height: 40px; font-size: 16px; width: 100%; }
 .pip {
   width: 18px; height: 18px; border-radius: 50%;
@@ -381,7 +374,7 @@ select, input[type="search"] {
 .toast {
   position: absolute;
   left: 10px;
-  bottom: 10px;
+  top: 10px;
   background: rgba(9, 8, 7, 0.86);
   border: 1px solid var(--line);
   padding: 6px 8px;
@@ -452,20 +445,23 @@ select, input[type="search"] {
   .flash, .shake, .boot-bar::after, .boot-tile { animation: none; }
 }
 
-@media (max-width: 899px) {
-  .landing-hero { display: contents; }
-  .hero-copy { order: 1; }
-  .landing-grid { order: 2; }
-  .round-demo { order: 3; }
-}
-
 @media (min-width: 900px) {
-  .landing { padding: 32px 7vw 48px; max-width: 1120px; margin: 0 auto; }
-  .landing-hero { grid-template-columns: minmax(0, 1.05fr) minmax(280px, 0.95fr); gap: 20px; }
-  .landing-grid { grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr); align-items: start; }
+  .landing {
+    padding: 28px 6vw 40px;
+    max-width: 1120px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
+    align-items: start;
+    gap: 16px 28px;
+  }
+  .landing-top, .round-demo, .steps, .live-note { grid-column: 1; }
+  .landing-grid { grid-column: 2; grid-row: 1 / span 4; grid-template-columns: 1fr; }
+  .landing .boot-title { font-size: 52px; white-space: nowrap; }
   .landing .picker { max-height: 220px; }
-  .round-demo { min-height: 100%; }
-  .demo-tile { font-size: 16px; }
+  .demo-tile { font-size: 18px; }
+  .demo-grid { max-width: 150px; }
+  .round-demo figcaption { font-size: 15px; }
   .playgrid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; flex: 1; min-height: 0; width: 100%; align-items: stretch; }
   .stage { min-height: 0; min-width: 0; height: 100%; width: 100%; }
   .dock { overflow: auto; min-width: 0; border-top: 0; border-left: 1px solid var(--line); }
