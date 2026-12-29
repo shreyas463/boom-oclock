@@ -122,6 +122,25 @@ describe("detonation", () => {
     expect(result.board[5].charge).toBe(1);
   });
 
+  it("finishes a saturated board that would otherwise cycle", () => {
+    let board = emptyBoard(4);
+    for (let y = 0; y < 4; y++) {
+      for (let x = 0; x < 4; x++) {
+        const mass = criticalMass(x, y, 4);
+        for (let k = 0; k < mass; k++) board = placeCharge(board, x, y, (x + y) % 2 ? "US" : "JP", 4);
+      }
+    }
+    const started = Date.now();
+    const result = resolveDetonation(board, 4);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(result.waves.length).toBeLessThan(20);
+    for (let y = 0; y < 4; y++) {
+      for (let x = 0; x < 4; x++) {
+        expect(isArmed(result.board[y * 4 + x], x, y, 4)).toBe(false);
+      }
+    }
+  });
+
   it("keeps remainder charge after a blast", () => {
     let board = emptyBoard(3);
     for (let i = 0; i < 3; i++) board = placeCharge(board, 0, 0, "US", 3);

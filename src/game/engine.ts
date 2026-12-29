@@ -113,8 +113,9 @@ export function resolveDetonation(
   const chainBySeed: Record<string, number> = {};
   let biggestChain = 0;
   let guard = 0;
+  const seen = new Set<string>([boardKey(board)]);
 
-  while (guard++ < 10_000) {
+  while (guard++ < 800) {
     const blasts: Blast[] = [];
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
@@ -175,6 +176,13 @@ export function resolveDetonation(
 
     board = next;
     waves.push({ index: waves.length, blasts, board: cloneBoard(board) });
+    const key = boardKey(board);
+    if (seen.has(key) || guard >= 800) {
+      board = settleArmed(board, size);
+      waves.push({ index: waves.length, blasts: [], board: cloneBoard(board) });
+      break;
+    }
+    seen.add(key);
   }
 
   let tilesFlipped = 0;
@@ -183,6 +191,24 @@ export function resolveDetonation(
   }
 
   return { waves, board, tilesFlipped, biggestChain, chainBySeed };
+}
+
+function boardKey(board: Board): string {
+  let key = "";
+  for (const cell of board) key += `${cell.team ?? ""}:${cell.charge};`;
+  return key;
+}
+
+/** A saturated board can cycle forever. Drop armed tiles below critical mass so the round can finish. */
+function settleArmed(board: Board, size: number): Board {
+  const next = cloneBoard(board);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const cell = next[idx(x, y, size)];
+      if (cell.team && isArmed(cell, x, y, size)) cell.charge = Math.max(0, criticalMass(x, y, size) - 1);
+    }
+  }
+  return next;
 }
 
 export function countTiles(board: Board): Record<string, number> {

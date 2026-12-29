@@ -43,7 +43,8 @@ export function scorePlayers(
   let board = cloneBoard(start);
   const chain: Record<string, number> = {};
   let guard = 0;
-  while (guard++ < 10_000) {
+  const seen = new Set<string>([boardKey(board)]);
+  while (guard++ < 800) {
     const blasts: Array<{ x: number; y: number; team: TeamId; i: number }> = [];
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
@@ -94,6 +95,12 @@ export function scorePlayers(
       if (set) for (const playerId of set) influence[ni].add(playerId);
     }
     board = next;
+    const key = boardKey(board);
+    if (seen.has(key) || guard >= 800) {
+      board = settleArmed(board, size);
+      break;
+    }
+    seen.add(key);
   }
 
   for (const [playerId, s] of Object.entries(stats)) {
@@ -108,6 +115,24 @@ export function scorePlayers(
     s.longestChain = chain[playerId] ?? 0;
   }
   return stats;
+}
+
+function boardKey(board: Board): string {
+  let key = "";
+  for (const cell of board) key += `${cell.team ?? ""}:${cell.charge};`;
+  return key;
+}
+
+function settleArmed(board: Board, size: number): Board {
+  const next = cloneBoard(board);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = idx(x, y, size);
+      const cell = next[i];
+      if (cell.team && isArmed(cell, x, y, size)) cell.charge = Math.max(0, criticalMass(x, y, size) - 1);
+    }
+  }
+  return next;
 }
 
 function ownerAfter(current: TeamId | null, incoming: Map<TeamId, number>): TeamId | null {
