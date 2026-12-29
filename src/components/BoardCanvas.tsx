@@ -20,6 +20,12 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
   const view = useRef({ scale: 1, ox: 0, oy: 0, ready: false });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const drag = useRef({ moved: false, x: 0, y: 0, dist: 0 });
+  const cellsRef = useRef(cells);
+  const teamsRef = useRef(teams);
+  const pulseRef = useRef(armedPulse);
+  cellsRef.current = cells;
+  teamsRef.current = teams;
+  pulseRef.current = armedPulse;
 
   useEffect(() => {
     const canvas = ref.current;
@@ -43,25 +49,27 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
         view.current.ready = true;
       }
       const { scale, ox, oy } = view.current;
+      const board = cellsRef.current;
+      const palette = teamsRef.current;
       ctx.fillStyle = "#050403";
       ctx.fillRect(0, 0, rect.width, rect.height);
       const t = performance.now();
       for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
           const i = y * size + x;
-          const teamIdx = cells[i * 2] ?? 0;
-          const charge = cells[i * 2 + 1] ?? 0;
+          const teamIdx = board[i * 2] ?? 0;
+          const charge = board[i * 2 + 1] ?? 0;
           const px = ox + x * scale;
           const py = oy + y * scale;
           if (px > rect.width || py > rect.height || px + scale < 0 || py + scale < 0) continue;
-          const team = teamIdx ? teams[teamIdx - 1] : null;
+          const team = teamIdx ? palette[teamIdx - 1] : null;
           ctx.fillStyle = team ? team.color : "#221c18";
           ctx.fillRect(px + 0.5, py + 0.5, scale - 1, scale - 1);
           ctx.strokeStyle = "#3a2c22";
           ctx.lineWidth = 1;
           ctx.strokeRect(px + 0.5, py + 0.5, scale - 1, scale - 1);
           const armed = charge >= criticalMass(x, y, size) && charge > 0;
-          if (armed && armedPulse) {
+          if (armed && pulseRef.current) {
             const wobble = Math.sin(t / 70 + x + y) * Math.min(2, scale * 0.06);
             ctx.strokeStyle = "#fff4c2";
             ctx.lineWidth = 2;
@@ -94,15 +102,23 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
       raf = requestAnimationFrame(loop);
     };
     loop();
+    let lastW = 0;
+    let lastH = 0;
     const ro = new ResizeObserver(() => {
-      view.current.ready = false;
+      const rect = parent.getBoundingClientRect();
+      if (rect.width === lastW && rect.height === lastH) return;
+      const first = lastW === 0 && lastH === 0;
+      lastW = rect.width;
+      lastH = rect.height;
+      if (!first) view.current.ready = false;
     });
     ro.observe(parent);
+
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, [cells, teams, size, armedPulse]);
+  }, [size]);
 
   useEffect(() => {
     if (!fitSignal) return;
