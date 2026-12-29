@@ -41,7 +41,7 @@ export function RoundDemo() {
       </figure>
       <figure>
         <Grid cells={BOOM} />
-        <figcaption>At zero it takes the tiles beside it.</figcaption>
+        <figcaption>It explodes and takes the tiles beside it.</figcaption>
       </figure>
     </div>
   );

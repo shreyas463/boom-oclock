@@ -444,7 +444,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
         <ol className="steps">
           <li><span>1</span><p>Pick a country. You play for that flag.</p></li>
           <li><span>2</span><p>Tap a tile to raise its number. You get 5 taps.</p></li>
-          <li><span>3</span><p>At zero, a tile explodes when its number equals the tiles touching it.</p></li>
+          <li><span>3</span><p>At zero, a tile explodes at 2 in a corner, 3 on an edge, or 4 in the middle. Most tiles wins.</p></li>
         </ol>
         <p className="live-note">
           {lobby
@@ -619,7 +619,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             <ol className="howto-steps">
               <li>Tap an empty tile or a tile your country owns. The number goes up by 1.</li>
               <li>You get 5 taps. They come back slowly.</li>
-              <li>At zero, a tile explodes when its number equals the tiles touching it. Most tiles wins.</li>
+              <li>At zero, a tile explodes at 2 in a corner, 3 on an edge, or 4 in the middle. Most tiles wins.</li>
             </ol>
             <button
               className="btn"
