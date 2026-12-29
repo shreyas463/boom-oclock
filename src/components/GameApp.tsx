@@ -436,6 +436,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             <div className="kicker">ONE BOARD · EVERYONE PLAYS</div>
             <h1 className="display">BOOM<br />O&apos;CLOCK</h1>
             <p className="lede">Pick a country. Tap tiles. When the clock hits zero, the country with the most tiles wins.</p>
+            <a className="btn enter hero-cta" href="#pick-country">CHOOSE YOUR COUNTRY</a>
             <div className="live-strip" aria-live="polite">
               <div>
                 <span className="meta">NEXT BLAST</span>
@@ -443,7 +444,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
               </div>
               <div>
                 <span className="meta">PLAYING NOW</span>
-                <b>{lobby ? lobby.playersOnline : "—"}</b>
+                <b>{lobby ? (lobby.playersOnline > 0 ? lobby.playersOnline : "Be first") : "—"}</b>
               </div>
               <div>
                 <span className="meta">ROUND</span>
@@ -452,7 +453,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             </div>
           </div>
           <div className="hero-board" aria-hidden="true">
-            {Array.from({ length: 48 }).map((_, i) => (
+            {Array.from({ length: 32 }).map((_, i) => (
               <span key={i} className={`hero-tile t${i % 6}`} />
             ))}
           </div>
@@ -483,7 +484,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
         </ol>
 
         <div className="landing-grid">
-          <div className="panel">
+          <div className="panel" id="pick-country">
             <label htmlFor="country-search">YOUR COUNTRY</label>
             <div className="chosen">
               <span>{chosen?.flag}</span>

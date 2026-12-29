@@ -93,9 +93,10 @@ button { cursor: pointer; }
 .live-strip b {
   display: block;
   margin-top: 4px;
-  font-size: 28px;
+  font-size: clamp(18px, 5vw, 28px);
   font-variant-numeric: tabular-nums;
 }
+.hero-cta { width: fit-content; text-decoration: none; display: inline-flex; align-items: center; }
 .hero-board {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
@@ -104,7 +105,6 @@ button { cursor: pointer; }
   border-radius: 18px;
   background: #100d0b;
   border: 1px solid var(--line);
-  min-height: 180px;
 }
 .hero-tile { aspect-ratio: 1; border-radius: 6px; background: #241c18; }
 .hero-tile.t1 { background: #ff4d2e; }
@@ -140,7 +140,7 @@ button { cursor: pointer; }
   font-weight: 700;
 }
 .steps strong { display: block; font-size: 18px; }
-.steps p { margin: 4px 0 0; color: var(--muted); font-size: 15px; line-height: 1.35; }
+.steps p { margin: 4px 0 0; color: #e4d5c4; font-size: 16px; line-height: 1.4; }
 .landing-grid { display: grid; gap: 12px; }
 .chosen { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; font-size: 22px; }
 .btn.enter { width: 100%; margin-top: 12px; border-radius: 12px; }
