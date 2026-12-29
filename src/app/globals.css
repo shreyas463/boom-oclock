@@ -95,10 +95,10 @@ button { cursor: pointer; }
   50% { transform: scale(1); opacity: 1; }
 }
 .landing {
-  padding: 20px 16px 40px;
+  padding: 14px 16px 28px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
 }
 .landing-top { display: flex; flex-direction: column; gap: 8px; }
 .landing-brandrow {

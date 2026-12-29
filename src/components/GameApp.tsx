@@ -456,7 +456,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
 
         <ol className="steps">
           <li><span>1</span><p>Tap an empty tile, or a tile your country owns.</p></li>
-          <li><span>2</span><p>A tile explodes at 2 orbs in a corner, 3 on an edge, or 4 in the middle. The blast takes the tiles beside it.</p></li>
+          <li><span>2</span><p>A tile explodes at 2 in a corner, 3 on an edge, or 4 in the middle, and takes the tiles beside it.</p></li>
           <li><span>3</span><p>A country with no tiles is out. Last country with tiles wins. If the clock ends, most tiles wins.</p></li>
         </ol>
         <p className="live-note">
@@ -631,7 +631,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             <h2 id="howto-title">How to play</h2>
             <ol className="howto-steps">
               <li>Tap an empty tile or a tile your country owns. You cannot tap another country&apos;s tile.</li>
-              <li>A tile explodes at 2 orbs in a corner, 3 on an edge, or 4 in the middle. Each neighbor gets an orb and becomes yours.</li>
+              <li>A tile explodes right away at 2 orbs in a corner, 3 on an edge, or 4 in the middle. Each neighbor gets an orb and becomes yours.</li>
               <li>Explosions can chain. A country with no tiles is out. Last country with tiles wins. If time runs out, most tiles wins.</li>
             </ol>
             <button
