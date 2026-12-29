@@ -89,6 +89,9 @@ type LiveBoard = {
   pendingPlayers: Map<string, PlayerRow>;
   pendingPlacements: Array<{ playerId: string; team: string; x: number; y: number; at: number; roundNumber: number }>;
   flushTimer: ReturnType<typeof setTimeout> | null;
+  pendingBroadcast: boolean;
+  sharedJson: string | null;
+  sharedJsonVersion: number;
 };
 
 type Hub = {
@@ -336,6 +339,9 @@ function freshLive(id: string, kind: "public" | "private", roundMs: number, invi
     pendingPlayers: new Map(),
     pendingPlacements: [],
     flushTimer: null,
+    pendingBroadcast: false,
+    sharedJson: null,
+    sharedJsonVersion: 0,
   };
 }
 
@@ -412,7 +418,7 @@ function startTicker(): void {
   if (h.ticker) return;
   h.ticker = setInterval(() => {
     void tickAll().catch((err) => console.error("tick failed", err));
-  }, 400);
+  }, 250);
   h.ticker.unref?.();
 }
 
@@ -434,7 +440,16 @@ function bump(live: LiveBoard): void {
 }
 
 function broadcast(live: LiveBoard): void {
+  live.pendingBroadcast = true;
+  live.sharedJson = null;
+}
+
+function flushBroadcast(live: LiveBoard): void {
+  if (!live.pendingBroadcast) return;
+  live.pendingBroadcast = false;
   const payload = snapshot(live, null);
+  live.sharedJson = JSON.stringify(payload);
+  live.sharedJsonVersion = live.version;
   const set = getHub().listeners.get(live.id);
   if (!set) return;
   for (const fn of set) fn(payload);
@@ -575,6 +590,7 @@ async function tickAll(): Promise<void> {
   for (const live of h.boards.values()) {
     await advance(live);
     applyBotMoves(live, now());
+    flushBroadcast(live);
     if (live.dirty) schedulePersist(live);
   }
 }
@@ -631,6 +647,16 @@ export async function getSnapshot(boardId: string, playerId: string | null) {
     if (p) p.lastSeen = now();
   }
   return snapshot(live, playerId);
+}
+
+export async function getSharedSnapshotJson(boardId: string): Promise<string> {
+  const live = await getLive(boardId);
+  await advance(live);
+  if (live.sharedJson && live.sharedJsonVersion === live.version) return live.sharedJson;
+  const json = JSON.stringify(snapshot(live, null));
+  live.sharedJson = json;
+  live.sharedJsonVersion = live.version;
+  return json;
 }
 
 export async function joinBoard(opts: {
