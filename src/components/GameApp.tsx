@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BoardCanvas, type TeamInfo } from "./BoardCanvas";
+import { RoundDemo } from "./RoundDemo";
 import { COUNTRIES, suggestCountry } from "@/game/countries";
 import { cloneBoard, emptyBoard, resolveDetonation, type Board } from "@/game/engine";
 import { BOARD_SIZE } from "@/game/constants";
@@ -400,92 +401,81 @@ export function GameApp({ boardKey }: { boardKey: string }) {
     window.open(intent, "_blank", "noopener,noreferrer");
   }
 
-  if (!ready) {
+  if (!ready || (entered && !snap)) {
     return (
       <main className="boot">
-        <div className="boot-mark display">BOOM O&apos;CLOCK</div>
-        <div className="boot-bar" aria-hidden="true" />
-        <p>Loading the board</p>
-      </main>
-    );
-  }
-
-  if (entered && !snap) {
-    return (
-      <main className="boot">
-        <div className="boot-mark display">BOOM O&apos;CLOCK</div>
+        <div className="boot-board" aria-hidden="true">
+          {Array.from({ length: 16 }).map((_, i) => (
+            <span key={i} className={`boot-tile tone-${(i % 4) + 1}`} />
+          ))}
+        </div>
+        <p className="boot-brand">Boom O&apos;Clock</p>
         {error ? null : <div className="boot-bar" aria-hidden="true" />}
-        <p>{error ? "Could not open this board." : "Opening the board"}</p>
+        <p>{error ? "Could not open this board." : entered ? "Opening the board" : "Loading the board"}</p>
         {error ? <p role="alert">{error}</p> : null}
-        {error ? <a className="btn secondary" href="/" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none", width: "fit-content" }}>BACK TO THE PUBLIC BOARD</a> : null}
+        {error ? <a className="btn secondary boot-back" href="/">Back to the public board</a> : null}
       </main>
     );
   }
 
   if (!entered || !snap) {
     const lobbyClock = (() => {
-      if (!lobby) return "--:--";
+      if (!lobby) return "··:··";
       const left = lobby.phaseEndsAt - lobby.serverNow - (now - lobby.fetchedAt);
       const s = Math.ceil(Math.max(0, left) / 1000);
       return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
     })();
+    const clockLabel = lobby?.phase === "countdown" ? lobbyClock : lobby?.phase === "detonating" ? "Now" : lobby ? "Soon" : "··:··";
     return (
       <main className="landing">
+        <header className="landing-top">
+          <div>
+            <p className="boot-brand">Boom O&apos;Clock</p>
+            <p className="lede">One board. Most tiles wins.</p>
+          </div>
+          <div className="landing-clock" aria-live="polite">
+            <span>Next blast</span>
+            <b>{clockLabel}</b>
+          </div>
+        </header>
+
         <section className="landing-hero">
           <div className="hero-copy">
-            <div className="kicker">ONE BOARD · EVERYONE PLAYS</div>
-            <h1 className="display">BOOM<br />O&apos;CLOCK</h1>
-            <p className="lede">Pick a country. Tap tiles. When the clock hits zero, the country with the most tiles wins.</p>
-            <a className="btn enter hero-cta" href="#pick-country">CHOOSE YOUR COUNTRY</a>
-            <div className="live-strip" aria-live="polite">
-              <div>
-                <span className="meta">NEXT BLAST</span>
-                <b>{lobby?.phase === "countdown" ? lobbyClock : lobby?.phase === "detonating" ? "NOW" : lobby ? "SOON" : "--:--"}</b>
-              </div>
-              <div>
-                <span className="meta">PLAYING NOW</span>
-                <b>{lobby ? (lobby.playersOnline > 0 ? lobby.playersOnline : "Be first") : "—"}</b>
-              </div>
-              <div>
-                <span className="meta">ROUND</span>
-                <b>{lobby ? lobby.roundNumber : "—"}</b>
-              </div>
-            </div>
+            <ol className="steps">
+              <li>
+                <span>1</span>
+                <div>
+                  <strong>Pick a country</strong>
+                  <p>You play for that flag.</p>
+                </div>
+              </li>
+              <li>
+                <span>2</span>
+                <div>
+                  <strong>Tap tiles</strong>
+                  <p>You get 5 taps. Tap an empty tile or your own tile.</p>
+                </div>
+              </li>
+              <li>
+                <span>3</span>
+                <div>
+                  <strong>Wait for zero</strong>
+                  <p>Charged tiles explode and spread. Most tiles wins.</p>
+                </div>
+              </li>
+            </ol>
+            <p className="live-note">
+              {lobby
+                ? `${lobby.playersOnline > 0 ? `${lobby.playersOnline} playing` : "Be the first to play"} · Round ${lobby.roundNumber}`
+                : "Checking who is on the board"}
+            </p>
           </div>
-          <div className="hero-board" aria-hidden="true">
-            {Array.from({ length: 32 }).map((_, i) => (
-              <span key={i} className={`hero-tile t${i % 6}`} />
-            ))}
-          </div>
+          <RoundDemo />
         </section>
-
-        <ol className="steps">
-          <li>
-            <span>1</span>
-            <div>
-              <strong>Pick a country</strong>
-              <p>That country is your team for the round.</p>
-            </div>
-          </li>
-          <li>
-            <span>2</span>
-            <div>
-              <strong>Tap tiles</strong>
-              <p>You get 5 taps. A tap adds one charge to an empty tile or your own tile.</p>
-            </div>
-          </li>
-          <li>
-            <span>3</span>
-            <div>
-              <strong>Wait for zero</strong>
-              <p>Nothing explodes until then. At zero, charged tiles blow up and take neighboring tiles. Most tiles wins.</p>
-            </div>
-          </li>
-        </ol>
 
         <div className="landing-grid">
           <div className="panel" id="pick-country">
-            <label htmlFor="country-search">YOUR COUNTRY</label>
+            <label htmlFor="country-search">Your country</label>
             <div className="chosen">
               <span>{chosen?.flag}</span>
               <strong>{chosen?.name}</strong>
@@ -516,8 +506,8 @@ export function GameApp({ boardKey }: { boardKey: string }) {
             {error ? <p role="alert">{error}</p> : null}
           </div>
           <div className="panel">
-            <label htmlFor="minutes">PLAY WITH FRIENDS</label>
-            <p className="rules">Make a private board and send the link. Same game, your own clock.</p>
+            <label htmlFor="minutes">Play with friends</label>
+            <p className="rules">Same game, your own clock. Send the link.</p>
             <select id="minutes" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
               <option value={2}>2 minutes</option>
               <option value={5}>5 minutes</option>
@@ -646,12 +636,11 @@ export function GameApp({ boardKey }: { boardKey: string }) {
       {howto ? (
         <div className="howto" role="dialog" aria-labelledby="howto-title">
           <div className="sheet">
-            <div className="kicker">FIRST ROUND</div>
-            <h2 id="howto-title" className="display">HOW TO PLAY</h2>
+            <h2 id="howto-title">How to play</h2>
             <ol className="howto-steps">
-              <li>Tap an empty tile or a tile your country already owns.</li>
-              <li>You have 5 taps. They refill slowly.</li>
-              <li>When the clock hits zero, charged tiles explode and the country with the most tiles wins.</li>
+              <li>Tap an empty tile or a tile your country owns.</li>
+              <li>You get 5 taps. They come back slowly.</li>
+              <li>At zero, charged tiles explode. Most tiles wins.</li>
             </ol>
             <button
               className="btn"
