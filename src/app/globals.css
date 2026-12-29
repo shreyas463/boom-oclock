@@ -252,6 +252,17 @@ select, input[type="search"] {
 .stat { border: 1px solid var(--line); padding: 8px; }
 .stat.wide { grid-column: 1 / -1; }
 .stat b { display: block; font-family: var(--font-display), Impact, sans-serif; font-size: 36px; }
+.howto {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 4, 3, 0.78);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 18;
+  padding: 12px;
+}
+.howto-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 20px; }
 .flash { animation: pop 280ms ease-out; }
 @keyframes pop {
   from { transform: scale(0.96); filter: brightness(1.6); }

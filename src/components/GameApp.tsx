@@ -39,6 +39,7 @@ type Snapshot = {
 const STORE_ID = "boom.player";
 const STORE_TEAM = "boom.team";
 const STORE_SOUND = "boom.sound";
+const STORE_HOWTO = "boom.howto";
 
 function newPlayerId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -103,6 +104,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
   const [minutes, setMinutes] = useState(5);
   const [invite, setInvite] = useState("");
   const [fitSignal, setFitSignal] = useState(0);
+  const [howto, setHowto] = useState(false);
   const [history, setHistory] = useState<Array<{ id: string; roundNumber: number; winner: string | null; biggestChain: number }>>([]);
   const [leaders, setLeaders] = useState<Array<{ team: string; wins: number; tiles: number }>>([]);
   const [now, setNow] = useState(Date.now());
@@ -118,6 +120,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
     const suggested = suggestCountry(navigator.language);
     setTeam(saved || suggested);
     if (saved) setEntered(true);
+    setHowto(localStorage.getItem(STORE_HOWTO) !== "1");
     pid.current = playerId();
     setReady(true);
   }, []);
@@ -496,7 +499,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
                 localStorage.setItem(STORE_SOUND, next ? "1" : "0");
               }}
             >
-              SOUND {sound ? "ON" : "OFF"}
+              {sound ? "BLAST SOUNDS ON" : "BLAST SOUNDS OFF"}
             </button>
             <button
               className="btn secondary"
@@ -546,6 +549,28 @@ export function GameApp({ boardKey }: { boardKey: string }) {
           </details>
         </aside>
       </div>
+      {howto ? (
+        <div className="howto" role="dialog" aria-labelledby="howto-title">
+          <div className="sheet">
+            <div className="kicker">FIRST ROUND</div>
+            <h2 id="howto-title" className="display">HOW TO PLAY</h2>
+            <ol className="howto-steps">
+              <li>Tap an empty tile or your own color to spend a charge.</li>
+              <li>Nothing explodes until the clock hits zero.</li>
+              <li>Armed tiles glow. At zero they chain and flip the board.</li>
+            </ol>
+            <button
+              className="btn"
+              onClick={() => {
+                localStorage.setItem(STORE_HOWTO, "1");
+                setHowto(false);
+              }}
+            >
+              GOT IT
+            </button>
+          </div>
+        </div>
+      ) : null}
       {showResults ? (
         <div className="overlay" role="dialog" aria-labelledby="results-title">
           <div className="sheet">
