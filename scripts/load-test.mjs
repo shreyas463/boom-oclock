@@ -115,12 +115,13 @@ for (let round = 0; round < PLACE_ROUNDS; round++) {
   await Promise.all(players.map(async (p) => {
     // Disjoint tiles so a 409 means the server rejected a legal placement.
     const slot = p.i * PLACE_ROUNDS + round;
-    const x = slot % 48;
-    const y = Math.floor(slot / 48) % 48;
+    const x = slot % 8;
+    const y = Math.floor(slot / 8) % 12;
     const result = await post("/api/place", { board: "public", playerId: p.playerId, x, y }, p.ip);
     placeLat.push(result.ms);
     placeStatus[result.status] = (placeStatus[result.status] || 0) + 1;
   }));
+  await new Promise((r) => setTimeout(r, 1000));
 }
 const placeMs = performance.now() - placeStart;
 const placedOk = placeStatus[200] || 0;

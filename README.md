@@ -1,8 +1,8 @@
 # Boom O'Clock
 
-One shared board. Countries place orbs. A full tile explodes right away and takes the tiles beside it.
+Tap a tile to add an orb. Full tiles explode and steal neighbors. Most tiles when the clock hits zero wins.
 
-Boom O'Clock is a mobile-first multiplayer game. No account, no paid APIs. You pick a country, spend regenerating orbs, and play Chain Reaction until one country is left or the clock ends.
+Boom O'Clock is a mobile-first multiplayer Chain Reaction game. Countries share one board. There is no account and no paid API.
 
 ![Landing](docs/landing.png)
 
@@ -14,23 +14,23 @@ Boom O'Clock is a mobile-first multiplayer game. No account, no paid APIs. You p
 
 ## How a round works
 
-1. Pick a country. The choice and an anonymous id stay in `localStorage`.
-2. You hold up to 5 orbs and regain 1 every 25 seconds.
-3. An orb can land on an empty tile or a tile your country already owns. You cannot place on another country's tile.
-4. A tile explodes as soon as its orbs equal the tiles touching it: 2 in a corner, 3 on an edge, 4 in the middle. The blast sends one orb to each neighbor and takes those tiles. Chains continue until the board is stable.
-5. A country that has placed and then has no tiles left is out. The last country with tiles wins. If the clock ends first, the country with the most tiles wins.
+1. Pick a country and tap Play. The choice and an anonymous id stay in `localStorage`.
+2. Tap an empty tile, or a tile your country already owns, to add one orb. You cannot tap another country's tile.
+3. A tile is full when its orbs equal the tiles touching it: 2 in a corner, 3 on an edge, 4 in the middle. The board draws those orbs. A full tile explodes, sends one orb to each neighbor, and takes those tiles. Chains continue until the board is stable.
+4. After each tap there is a short cooldown.
+5. The country with the most tiles when the 3-minute clock hits zero wins. Then a new empty board starts.
 
-Each round starts empty. A persistent board would reward whoever arrived first and leave late players staring at a finished map. The clock caps the round; the reset is what makes the next ten minutes matter. Round history and the all-time country table keep the long game.
+The play screen is the timer, the top three countries, and the board. Round history, the all-time table, replays, sound, country changes, and private boards live on the More page.
 
-Private boards use the same rules with a 2, 5, or 10 minute fuse and an invite link.
+Private boards use the same rules with a 2 or 3 minute clock and an invite link. They never add bots.
 
-Private boards never add bots. On the public board, clearly labeled bot teams place lightly only while fewer than 3 people are present, then fade out as players arrive. If a real country played, that country is ranked ahead of any bot.
+On the public board, two labeled bot teams play only while nobody is online. As soon as a person joins, the bots stop. If a real country played, that country is ranked ahead of any bot.
 
 ## Chain reaction
 
-The board is 48×48. Critical mass equals the number of neighbors: 2 in a corner, 3 on an edge, 4 in the middle.
+The board is 8 columns by 12 rows. Critical mass equals the number of neighbors.
 
-Each placement resolves immediately and deterministically:
+Each tap resolves immediately and deterministically:
 
 1. The orb is added to the tile.
 2. Every tile at or above critical mass blasts in the same wave.
@@ -53,7 +53,7 @@ flowchart LR
   Rules --> Replay[Round replay and share card]
 ```
 
-The server owns charges, regen, placement legality, and the clock. Realtime updates go out over WebSocket when the custom server is running, with Server-Sent Events and polling as fallbacks. Snapshots are coalesced on a 250 ms tick, unchanged boards are not resent, and slow sockets are dropped. Placement and player rows are queued and flushed in batches. Board snapshots are compact team-index and charge pairs.
+The server owns tap cooldowns, placement legality, and the clock. Realtime updates go out over WebSocket when the custom server is running, with Server-Sent Events and polling as fallbacks. Snapshots are coalesced on a 250 ms tick, unchanged boards are not resent, and slow sockets are dropped. Placement and player rows are queued and flushed in batches. Board snapshots are compact team-index and orb-count pairs. Place requests are rate limited per player and per IP.
 
 Storage is Postgres when `DATABASE_URL` is set. Local development uses PGlite. A published host must keep `DATABASE_URL`; production without it uses in-memory PGlite and loses the board on restart.
 
@@ -97,4 +97,4 @@ npx playwright test
 
 The published app is proposed from this project. After it is confirmed, the live URL is the one on the publish card.
 
-Set `BOOM_ROUND_MS` only for local testing. The public board uses a 10-minute fuse.
+Set `BOOM_ROUND_MS` only for local testing. The public board uses a 3-minute clock.
