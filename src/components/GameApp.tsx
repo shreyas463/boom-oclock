@@ -106,6 +106,8 @@ export function GameApp({ boardKey }: { boardKey: string }) {
   const seenBlast = useRef(0);
   const reduced = useRef(false);
   const pid = useRef("");
+  const snapRef = useRef<Snapshot | null>(null);
+  snapRef.current = snap;
 
   useEffect(() => {
     reduced.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -212,39 +214,40 @@ export function GameApp({ boardKey }: { boardKey: string }) {
   }, []);
 
   useEffect(() => {
-    if (!snap || snap.phase !== "countdown" || !snap.startCells || !snap.blastId) return;
-    if (seenBlast.current === snap.blastId || animating.current) return;
-    const age = Date.now() + offset.current - snap.blastAt;
-    if (age > 4000) {
-      seenBlast.current = snap.blastId;
+    const current = snapRef.current;
+    if (!current) return;
+    if (current.phase !== "countdown" || !current.startCells || !current.blastId || seenBlast.current === current.blastId) {
+      if (!animating.current) setCells(current.cells);
       return;
     }
-    seenBlast.current = snap.blastId;
+    const age = Date.now() + offset.current - current.blastAt;
+    seenBlast.current = current.blastId;
+    const start = expand(current.startCells, current.teams);
+    const resolved = resolveDetonation(cloneBoard(start), current.cols, current.rows);
+    if (age > 4000 || reduced.current || resolved.waves.length === 0) {
+      setCells(compact(resolved.board, current.teams));
+      return;
+    }
     animating.current = true;
-    const start = expand(snap.startCells, snap.teams);
-    const resolved = resolveDetonation(cloneBoard(start), snap.cols, snap.rows);
-    const waves = resolved.waves;
-    if (reduced.current || waves.length === 0) {
-      setCells(compact(resolved.board, snap.teams));
-      animating.current = false;
-      return;
-    }
     let i = 0;
-    setCells(compact(start, snap.teams));
-    const step = Math.max(140, Math.min(320, 1800 / Math.max(1, waves.length)));
+    setCells(compact(start, current.teams));
+    const step = Math.max(140, Math.min(320, 1800 / Math.max(1, resolved.waves.length)));
     const timer = window.setInterval(() => {
-      const wave = waves[i];
+      const wave = resolved.waves[i];
       if (!wave) {
         window.clearInterval(timer);
+        setCells(compact(resolved.board, current.teams));
         animating.current = false;
         return;
       }
-      setCells(compact(wave.board, snap.teams));
+      setCells(compact(wave.board, current.teams));
       boom(sound);
       i += 1;
-      if (i >= waves.length) {
+      if (i >= resolved.waves.length) {
         window.clearInterval(timer);
         window.setTimeout(() => {
+          const latest = snapRef.current;
+          setCells(latest ? latest.cells : compact(resolved.board, current.teams));
           animating.current = false;
         }, 220);
       }
@@ -253,7 +256,7 @@ export function GameApp({ boardKey }: { boardKey: string }) {
       window.clearInterval(timer);
       animating.current = false;
     };
-  }, [snap, sound]);
+  }, [snap?.blastId, snap?.phase, sound]);
 
   const remaining = snap ? Math.max(0, snap.phaseEndsAt - (now + offset.current)) : 0;
   const clock = useMemo(() => {

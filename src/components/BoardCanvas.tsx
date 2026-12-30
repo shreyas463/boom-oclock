@@ -41,7 +41,7 @@ export function BoardCanvas({
   onPlace,
 }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const view = useRef({ scale: 1, ox: 0, oy: 0 });
+  const view = useRef({ cellW: 1, cellH: 1, ox: 0, oy: 0 });
   const cellsRef = useRef(cells);
   const teamsRef = useRef(teams);
   const coolRef = useRef(cooldownUntil);
@@ -59,10 +59,20 @@ export function BoardCanvas({
     if (!canvas || !parent) return;
 
     const fitView = (width: number, height: number) => {
+      const boardAspect = cols / rows;
+      const stageAspect = width / Math.max(1, height);
+      if (stageAspect < boardAspect) {
+        view.current.cellW = width / cols;
+        view.current.cellH = height / rows;
+        view.current.ox = 0;
+        view.current.oy = 0;
+        return;
+      }
       const scale = Math.min(width / cols, height / rows);
-      view.current.scale = Math.max(18, scale);
-      view.current.ox = (width - cols * view.current.scale) / 2;
-      view.current.oy = (height - rows * view.current.scale) / 2;
+      view.current.cellW = scale;
+      view.current.cellH = scale;
+      view.current.ox = (width - cols * scale) / 2;
+      view.current.oy = (height - rows * scale) / 2;
     };
 
     const drawOrbs = (
@@ -100,7 +110,8 @@ export function BoardCanvas({
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       fitView(rect.width, rect.height);
-      const { scale, ox, oy } = view.current;
+      const { cellW, cellH, ox, oy } = view.current;
+      const scale = Math.min(cellW, cellH);
       const board = cellsRef.current;
       const palette = teamsRef.current;
       ctx.fillStyle = "#07080c";
@@ -113,23 +124,23 @@ export function BoardCanvas({
           const i = y * cols + x;
           const teamIdx = board[i * 2] ?? 0;
           const charge = board[i * 2 + 1] ?? 0;
-          const px = ox + x * scale;
-          const py = oy + y * scale;
+          const px = ox + x * cellW;
+          const py = oy + y * cellH;
           const team = teamIdx ? palette[teamIdx - 1] : null;
           const mass = criticalMass(x, y, cols, rows);
           const hot = charge > 0 && charge >= mass - 1;
           ctx.fillStyle = team ? "#161922" : "#101218";
-          ctx.fillRect(px + 2, py + 2, scale - 4, scale - 4);
+          ctx.fillRect(px + 2, py + 2, cellW - 4, cellH - 4);
           if (flashing && charge === 0) {
             ctx.fillStyle = `rgba(255, 244, 194, ${0.28 * (1 - blastAge / 280)})`;
-            ctx.fillRect(px + 2, py + 2, scale - 4, scale - 4);
+            ctx.fillRect(px + 2, py + 2, cellW - 4, cellH - 4);
           }
           ctx.strokeStyle = hot ? "#fff4c2" : "#2a2e38";
           ctx.lineWidth = hot ? 2 : 1;
-          ctx.strokeRect(px + 2, py + 2, scale - 4, scale - 4);
+          ctx.strokeRect(px + 2, py + 2, cellW - 4, cellH - 4);
           if (charge > 0 && team) {
             const wobble = hot ? Math.sin(t / 90 + x + y) * 1.4 : 0;
-            drawOrbs(ctx, px + scale / 2 + wobble, py + scale / 2, scale, charge, team.color);
+            drawOrbs(ctx, px + cellW / 2 + wobble, py + cellH / 2, scale, charge, team.color);
           }
         }
       }
@@ -137,8 +148,8 @@ export function BoardCanvas({
       const tap = tapRef.current;
       if (left > 0 && tap) {
         const progress = 1 - Math.min(1, left / TAP_COOLDOWN_MS);
-        const cx = ox + tap.x * scale + scale / 2;
-        const cy = oy + tap.y * scale + scale / 2;
+        const cx = ox + tap.x * cellW + cellW / 2;
+        const cy = oy + tap.y * cellH + cellH / 2;
         ctx.strokeStyle = "rgba(255,255,255,0.7)";
         ctx.lineWidth = 3;
         ctx.beginPath();
@@ -165,9 +176,9 @@ export function BoardCanvas({
     const canvas = ref.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    const { scale, ox, oy } = view.current;
-    const x = Math.floor((clientX - rect.left - ox) / scale);
-    const y = Math.floor((clientY - rect.top - oy) / scale);
+    const { cellW, cellH, ox, oy } = view.current;
+    const x = Math.floor((clientX - rect.left - ox) / cellW);
+    const y = Math.floor((clientY - rect.top - oy) / cellH);
     if (x < 0 || y < 0 || x >= cols || y >= rows) return null;
     return { x, y };
   }

@@ -14,12 +14,15 @@ async function tileCenter(page: Page, col: number, row: number) {
   const canvas = page.locator("canvas");
   const box = await canvas.boundingBox();
   if (!box) throw new Error("no canvas");
-  const scale = Math.min(box.width / 8, box.height / 12);
-  const ox = (box.width - 8 * scale) / 2;
-  const oy = (box.height - 12 * scale) / 2;
+  const boardAspect = 8 / 12;
+  const stageAspect = box.width / box.height;
+  const cellW = stageAspect < boardAspect ? box.width / 8 : Math.min(box.width / 8, box.height / 12);
+  const cellH = stageAspect < boardAspect ? box.height / 12 : cellW;
+  const ox = stageAspect < boardAspect ? 0 : (box.width - 8 * cellW) / 2;
+  const oy = stageAspect < boardAspect ? 0 : (box.height - 12 * cellH) / 2;
   return {
-    x: box.x + ox + (col + 0.5) * scale,
-    y: box.y + oy + (row + 0.5) * scale,
+    x: box.x + ox + (col + 0.5) * cellW,
+    y: box.y + oy + (row + 0.5) * cellH,
   };
 }
 
