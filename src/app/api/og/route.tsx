@@ -4,8 +4,9 @@ import { getRound } from "@/server/game";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const SIZE = 48;
-const CELL = 8;
+const COLS = 8;
+const ROWS = 12;
+const CELL = 18;
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -15,7 +16,7 @@ export async function GET(req: Request) {
   const title = winner ? `${winner.flag} ${winner.name} wins` : "Boom O'Clock";
   const subtitle = round
     ? `Round ${round.round_number} · chain ${round.biggest_chain} · ${round.tiles_flipped} tiles flipped`
-    : "Place orbs. Full tiles explode and take the board.";
+    : "Tap a tile. Full tiles explode. Most tiles wins.";
 
   const cells = round?.final_cells ?? [];
   const teams = round?.teams ?? [];
@@ -43,13 +44,13 @@ export async function GET(req: Request) {
           style={{
             display: "flex",
             flexWrap: "wrap",
-            width: SIZE * CELL,
-            height: SIZE * CELL,
+            width: COLS * CELL,
+            height: ROWS * CELL,
             background: "#050403",
             border: "2px solid #3a2c22",
           }}
         >
-          {Array.from({ length: SIZE * SIZE }).map((_, i) => {
+          {Array.from({ length: COLS * ROWS }).map((_, i) => {
             const teamIdx = cells[i * 2] ?? 0;
             const color = teamIdx ? (teams[teamIdx - 1]?.color ?? "#221c18") : "#221c18";
             return <div key={i} style={{ width: CELL, height: CELL, background: color }} />;

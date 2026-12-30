@@ -2,51 +2,89 @@
 
 import { useEffect, useRef } from "react";
 import { criticalMass } from "@/game/engine";
+import { TAP_COOLDOWN_MS } from "@/game/constants";
 
 export type TeamInfo = { code: string; name: string; flag: string; color: string; bot?: boolean };
 
 type Props = {
-  size: number;
+  cols: number;
+  rows: number;
   cells: number[];
   teams: TeamInfo[];
-  armedPulse: boolean;
-  shake: boolean;
+  blastId: number;
+  cooldownUntil?: number;
+  lastTap?: { x: number; y: number } | null;
   onPlace: (x: number, y: number) => void;
-  fitSignal?: number;
 };
 
-function defaultScale(width: number, height: number, size: number): number {
-  const fit = Math.min(width, height) / (size + 1);
-  if (width >= 700) return fit;
-  return Math.max(fit, 22);
-}
+const ORB_SPOTS: Record<number, Array<[number, number]>> = {
+  1: [[0, 0]],
+  2: [
+    [-0.28, 0],
+    [0.28, 0],
+  ],
+  3: [
+    [0, -0.3],
+    [-0.3, 0.24],
+    [0.3, 0.24],
+  ],
+};
 
-export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fitSignal = 0 }: Props) {
+export function BoardCanvas({
+  cols,
+  rows,
+  cells,
+  teams,
+  blastId,
+  cooldownUntil = 0,
+  lastTap = null,
+  onPlace,
+}: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const view = useRef({ scale: 1, ox: 0, oy: 0, ready: false });
-  const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const drag = useRef({ moved: false, x: 0, y: 0, dist: 0 });
+  const view = useRef({ scale: 1, ox: 0, oy: 0 });
   const cellsRef = useRef(cells);
   const teamsRef = useRef(teams);
-  const pulseRef = useRef(armedPulse);
-  const dirty = useRef(true);
+  const coolRef = useRef(cooldownUntil);
+  const tapRef = useRef(lastTap);
+  const blastRef = useRef({ id: blastId, at: 0 });
   cellsRef.current = cells;
   teamsRef.current = teams;
-  pulseRef.current = armedPulse;
-  dirty.current = true;
+  coolRef.current = cooldownUntil;
+  tapRef.current = lastTap;
+  if (blastRef.current.id !== blastId) blastRef.current = { id: blastId, at: performance.now() };
 
   useEffect(() => {
     const canvas = ref.current;
-    if (!canvas) return;
-    const parent = canvas.parentElement;
-    if (!parent) return;
+    const parent = canvas?.parentElement;
+    if (!canvas || !parent) return;
 
     const fitView = (width: number, height: number) => {
-      const scale = defaultScale(width, height, size);
-      view.current.scale = scale;
-      view.current.ox = (width - size * scale) / 2;
-      view.current.oy = (height - size * scale) / 2;
-      view.current.ready = true;
+      const scale = Math.min(width / cols, height / rows);
+      view.current.scale = Math.max(18, scale);
+      view.current.ox = (width - cols * view.current.scale) / 2;
+      view.current.oy = (height - rows * view.current.scale) / 2;
+    };
+
+    const drawOrbs = (
+      ctx: CanvasRenderingContext2D,
+      cx: number,
+      cy: number,
+      scale: number,
+      count: number,
+      color: string,
+    ) => {
+      const spots = ORB_SPOTS[Math.min(3, Math.max(1, count))] ?? ORB_SPOTS[1];
+      const radius = Math.max(3.5, scale * 0.17);
+      for (const [dx, dy] of spots) {
+        ctx.beginPath();
+        ctx.fillStyle = color;
+        ctx.arc(cx + dx * scale, cy + dy * scale, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.fillStyle = "rgba(255,255,255,0.42)";
+        ctx.arc(cx + dx * scale - radius * 0.28, cy + dy * scale - radius * 0.28, radius * 0.32, 0, Math.PI * 2);
+        ctx.fill();
+      }
     };
 
     const draw = () => {
@@ -61,102 +99,67 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (!view.current.ready) fitView(rect.width, rect.height);
+      fitView(rect.width, rect.height);
       const { scale, ox, oy } = view.current;
       const board = cellsRef.current;
       const palette = teamsRef.current;
-      ctx.fillStyle = "#050403";
+      ctx.fillStyle = "#07080c";
       ctx.fillRect(0, 0, rect.width, rect.height);
       const t = performance.now();
-      for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-          const i = y * size + x;
+      const blastAge = t - blastRef.current.at;
+      const flashing = blastRef.current.id > 0 && blastAge < 280;
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          const i = y * cols + x;
           const teamIdx = board[i * 2] ?? 0;
           const charge = board[i * 2 + 1] ?? 0;
           const px = ox + x * scale;
           const py = oy + y * scale;
-          if (px > rect.width || py > rect.height || px + scale < 0 || py + scale < 0) continue;
           const team = teamIdx ? palette[teamIdx - 1] : null;
-          const armed = charge >= criticalMass(x, y, size) && charge > 0;
-          ctx.fillStyle = team ? team.color : "#221c18";
-          ctx.fillRect(px + 0.5, py + 0.5, scale - 1, scale - 1);
-          if (armed) {
-            ctx.fillStyle = "rgba(255, 244, 194, 0.28)";
-            ctx.fillRect(px + 0.5, py + 0.5, scale - 1, scale - 1);
+          const mass = criticalMass(x, y, cols, rows);
+          const hot = charge > 0 && charge >= mass - 1;
+          ctx.fillStyle = team ? "#161922" : "#101218";
+          ctx.fillRect(px + 2, py + 2, scale - 4, scale - 4);
+          if (flashing && charge === 0) {
+            ctx.fillStyle = `rgba(255, 244, 194, ${0.28 * (1 - blastAge / 280)})`;
+            ctx.fillRect(px + 2, py + 2, scale - 4, scale - 4);
           }
-          ctx.strokeStyle = armed ? "#fff4c2" : "#3a2c22";
-          ctx.lineWidth = armed ? 2 : 1;
-          ctx.strokeRect(px + 0.5, py + 0.5, scale - 1, scale - 1);
-          if (armed && pulseRef.current) {
-            const wobble = Math.sin(t / 70 + x + y) * Math.min(2, scale * 0.06);
-            ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = 2;
-            ctx.strokeRect(px + 1 + wobble, py + 1, scale - 2, scale - 2);
-          }
-          if (charge > 0 && scale >= 12) {
-            ctx.fillStyle = armed ? "#140c08" : "#140c08";
-            ctx.font = `700 ${Math.max(9, Math.floor(scale * 0.5))}px sans-serif`;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(String(charge), px + scale / 2, py + scale / 2 + 0.5);
+          ctx.strokeStyle = hot ? "#fff4c2" : "#2a2e38";
+          ctx.lineWidth = hot ? 2 : 1;
+          ctx.strokeRect(px + 2, py + 2, scale - 4, scale - 4);
+          if (charge > 0 && team) {
+            const wobble = hot ? Math.sin(t / 90 + x + y) * 1.4 : 0;
+            drawOrbs(ctx, px + scale / 2 + wobble, py + scale / 2, scale, charge, team.color);
           }
         }
+      }
+      const left = coolRef.current - Date.now();
+      const tap = tapRef.current;
+      if (left > 0 && tap) {
+        const progress = 1 - Math.min(1, left / TAP_COOLDOWN_MS);
+        const cx = ox + tap.x * scale + scale / 2;
+        const cy = oy + tap.y * scale + scale / 2;
+        ctx.strokeStyle = "rgba(255,255,255,0.7)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.max(10, scale * 0.38), -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+        ctx.stroke();
       }
     };
 
     let raf = 0;
     const loop = () => {
-      if (dirty.current || pulseRef.current) {
-        draw();
-        dirty.current = false;
-      }
+      draw();
       raf = requestAnimationFrame(loop);
     };
     loop();
-    let lastW = 0;
-    let lastH = 0;
-    const ro = new ResizeObserver(() => {
-      const rect = parent.getBoundingClientRect();
-      if (rect.width === lastW && rect.height === lastH) return;
-      lastW = rect.width;
-      lastH = rect.height;
-      fitView(rect.width, rect.height);
-      dirty.current = true;
-    });
+    const ro = new ResizeObserver(() => undefined);
     ro.observe(parent);
-
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const factor = event.deltaY > 0 ? 0.92 : 1.08;
-      view.current.scale = Math.min(42, Math.max(10, view.current.scale * factor));
-      dirty.current = true;
-    };
-    canvas.addEventListener("wheel", onWheel, { passive: false });
-
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
-      canvas.removeEventListener("wheel", onWheel);
     };
-  }, [size]);
-
-  useEffect(() => {
-    dirty.current = true;
-  }, [cells, teams, armedPulse]);
-
-  useEffect(() => {
-    if (!fitSignal) return;
-    const canvas = ref.current;
-    const parent = canvas?.parentElement;
-    if (!parent) return;
-    const rect = parent.getBoundingClientRect();
-    const fit = Math.min(rect.width, rect.height) / (size + 1);
-    view.current.scale = fit;
-    view.current.ox = (rect.width - size * fit) / 2;
-    view.current.oy = (rect.height - size * fit) / 2;
-    view.current.ready = true;
-    dirty.current = true;
-  }, [fitSignal, size]);
+  }, [cols, rows]);
 
   function cellAt(clientX: number, clientY: number): { x: number; y: number } | null {
     const canvas = ref.current;
@@ -165,56 +168,17 @@ export function BoardCanvas({ size, cells, teams, armedPulse, shake, onPlace, fi
     const { scale, ox, oy } = view.current;
     const x = Math.floor((clientX - rect.left - ox) / scale);
     const y = Math.floor((clientY - rect.top - oy) / scale);
-    if (x < 0 || y < 0 || x >= size || y >= size) return null;
+    if (x < 0 || y < 0 || x >= cols || y >= rows) return null;
     return { x, y };
   }
 
   return (
     <canvas
       ref={ref}
-      className={shake ? "shake" : undefined}
-      aria-label="Shared boom board"
-      onPointerDown={(e) => {
-        (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
-        pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        drag.current = { moved: false, x: e.clientX, y: e.clientY, dist: 0 };
-      }}
-      onPointerMove={(e) => {
-        if (!pointers.current.has(e.pointerId)) return;
-        pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        const pts = [...pointers.current.values()];
-        if (pts.length === 2) {
-          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-          if (drag.current.dist) {
-            const factor = dist / drag.current.dist;
-            view.current.scale = Math.min(42, Math.max(10, view.current.scale * factor));
-            dirty.current = true;
-          }
-          drag.current.dist = dist;
-          drag.current.moved = true;
-          return;
-        }
-        const dx = e.clientX - drag.current.x;
-        const dy = e.clientY - drag.current.y;
-        if (Math.hypot(dx, dy) > 6) drag.current.moved = true;
-        if (drag.current.moved) {
-          view.current.ox += e.clientX - drag.current.x;
-          view.current.oy += e.clientY - drag.current.y;
-          drag.current.x = e.clientX;
-          drag.current.y = e.clientY;
-          dirty.current = true;
-        }
-      }}
+      aria-label="Chain reaction board"
       onPointerUp={(e) => {
-        pointers.current.delete(e.pointerId);
-        drag.current.dist = 0;
-        if (!drag.current.moved) {
-          const cell = cellAt(e.clientX, e.clientY);
-          if (cell) onPlace(cell.x, cell.y);
-        }
-      }}
-      onPointerCancel={(e) => {
-        pointers.current.delete(e.pointerId);
+        const cell = cellAt(e.clientX, e.clientY);
+        if (cell) onPlace(cell.x, cell.y);
       }}
     />
   );

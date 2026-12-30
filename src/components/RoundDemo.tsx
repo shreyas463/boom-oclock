@@ -1,48 +1,41 @@
-function Grid({ cells }: { cells: Array<string | null> }) {
+"use client";
+
+import { useEffect, useState } from "react";
+
+const FRAMES: Array<Array<string | null>> = [
+  ["a1", null, null, null, null, null, null, null, null],
+  ["a2", null, null, null, null, null, null, null, null],
+  [null, "a1", null, "a1", null, null, null, null, null],
+  [null, "a1", null, "a1", "b1", null, null, null, null],
+  [null, "a2", null, "a1", "b1", null, null, null, null],
+  ["a1", null, null, "a2", "b1", null, "a1", null, null],
+  ["a1", "b1", null, null, "b2", null, "a1", "b1", null],
+];
+
+function Orbs({ cell }: { cell: string | null }) {
+  if (!cell) return <span className="mini-tile" />;
+  const team = cell[0];
+  const count = Number(cell[1]);
   return (
-    <div className="demo-grid">
-      {cells.map((cell, i) => (
-        <span key={i} className={`demo-tile ${cell ? "tone-1" : ""} ${cell?.includes("!") ? "ready" : ""}`}>
-          {cell ? cell.replace("!", "") : ""}
-        </span>
+    <span className={`mini-tile team-${team}`}>
+      {Array.from({ length: count }).map((_, i) => (
+        <i key={i} />
       ))}
-    </div>
+    </span>
   );
 }
 
-const TAP = [
-  "1", null, null,
-  null, null, null,
-  null, null, null,
-];
-
-const READY = [
-  "2!", null, null,
-  null, null, null,
-  null, null, null,
-];
-
-const BOOM = [
-  null, "1", null,
-  "1", null, null,
-  null, null, null,
-];
-
 export function RoundDemo() {
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setFrame((n) => (n + 1) % FRAMES.length), 700);
+    return () => window.clearInterval(timer);
+  }, []);
   return (
-    <div className="round-demo" aria-hidden="true">
-      <figure>
-        <Grid cells={TAP} />
-        <figcaption>Tap an empty tile or your own.</figcaption>
-      </figure>
-      <figure>
-        <Grid cells={READY} />
-        <figcaption>A corner tile explodes at 2.</figcaption>
-      </figure>
-      <figure>
-        <Grid cells={BOOM} />
-        <figcaption>The blast takes the tiles beside it.</figcaption>
-      </figure>
+    <div className="mini-board" aria-hidden="true">
+      {FRAMES[frame].map((cell, i) => (
+        <Orbs key={i} cell={cell} />
+      ))}
     </div>
   );
 }
