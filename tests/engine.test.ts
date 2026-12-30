@@ -17,6 +17,15 @@ describe("critical mass", () => {
     expect(criticalMass(1, 0, 4)).toBe(3);
     expect(criticalMass(1, 1, 4)).toBe(4);
   });
+
+  it("uses the portrait 8 by 12 board", () => {
+    expect(criticalMass(0, 0, 8, 12)).toBe(2);
+    expect(criticalMass(7, 11, 8, 12)).toBe(2);
+    expect(criticalMass(7, 5, 8, 12)).toBe(3);
+    expect(criticalMass(3, 0, 8, 12)).toBe(3);
+    expect(criticalMass(3, 5, 8, 12)).toBe(4);
+    expect(emptyBoard().length).toBe(96);
+  });
 });
 
 describe("placement", () => {
